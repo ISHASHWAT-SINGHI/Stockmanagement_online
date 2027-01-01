@@ -169,6 +169,7 @@ export const createSupplierPayment = (data) => api.post('/supplier-payments', da
 
 // Reports
 export const getDashboardSummary = () => api.get('/reports/summary');
+export const getSalesByDay = (endDate, days = 7) => api.get('/reports/sales-by-day', { params: { end_date: endDate, days } });
 
 // Business Settings
 export const getBusinessSettings = () => api.get('/settings/business');

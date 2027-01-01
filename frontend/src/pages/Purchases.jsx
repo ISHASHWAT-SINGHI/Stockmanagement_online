@@ -6,8 +6,10 @@ import { useKeyboardShortcut } from '../hooks/useKeyboard';
 import { useToast } from '../hooks/useToast';
 import Modal from '../components/Modal';
 import ModuleTabs from '../components/ModuleTabs';
-
-const HISTORY_PAGE_SIZE = 100;
+import HistoryFilters from '../components/HistoryFilters';
+import { useHistoryFilters } from '../hooks/useHistoryFilters';
+import { usePagedList } from '../hooks/usePagedList';
+import { formatCurrency, toInputDate } from '../utils/format';
 
 // Typing replaces the old number instead of adding digits to it.
 const selectOnFocus = (event) => event.target.select();
@@ -105,9 +107,6 @@ export default function Purchases() {
     const location = useLocation();
     const [products, setProducts] = useState([]);
     const [suppliers, setSuppliers] = useState([]);
-    const [invoices, setInvoices] = useState([]);
-    const [invoicesLoading, setInvoicesLoading] = useState(true);
-    const [hasMoreInvoices, setHasMoreInvoices] = useState(false);
     const [view, setView] = useState('new');
     const [supplierId, setSupplierId] = useState('');
     const [supplierSearch, setSupplierSearch] = useState('');
@@ -115,7 +114,7 @@ export default function Purchases() {
     const [supplierSuggestIndex, setSupplierSuggestIndex] = useState(-1);
     
     const [invoiceNo, setInvoiceNo] = useState('');
-    const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().slice(0, 10));
+    const [invoiceDate, setInvoiceDate] = useState(toInputDate());
     const [items, setItems] = useState([emptyItem()]);
     const [saving, setSaving] = useState(false);
     const [priceIncludesTax, setPriceIncludesTax] = useState(false); // Bill-level tax toggle
@@ -133,11 +132,17 @@ export default function Purchases() {
     const purchaseRequestKeyRef = useRef('');
     const purchaseDraftFingerprintRef = useRef('');
 
+    const history = useHistoryFilters();
+    const showHistoryError = useCallback((error) => addToast(getApiErrorMessage(error, 'Failed to load purchase history'), 'error'), [addToast]);
+    const { rows: invoices, loading: invoicesLoading, hasMore: hasMoreInvoices, loadMore: loadMoreInvoices } = usePagedList(getPurchaseInvoices, history.query, {
+        enabled: location.pathname === '/purchases/history',
+        onError: showHistoryError,
+    });
+
     const load = useCallback(async () => {
-        const [productsResult, suppliersResult, invoicesResult] = await Promise.allSettled([
+        const [productsResult, suppliersResult] = await Promise.allSettled([
             getAllProducts(),
             getSuppliers(),
-            getPurchaseInvoices({ limit: HISTORY_PAGE_SIZE }),
         ]);
 
         if (productsResult.status === 'fulfilled') {
@@ -152,30 +157,7 @@ export default function Purchases() {
             addToast(getApiErrorMessage(suppliersResult.reason, 'Failed to load suppliers'), 'error');
         }
 
-        if (invoicesResult.status === 'fulfilled') {
-            setInvoices(invoicesResult.value.data);
-            setHasMoreInvoices(invoicesResult.value.data.length === HISTORY_PAGE_SIZE);
-        } else {
-            addToast(getApiErrorMessage(invoicesResult.reason, 'Failed to load purchase history'), 'error');
-        }
-        setInvoicesLoading(false);
     }, [addToast]);
-
-    const loadMoreInvoices = async () => {
-        setInvoicesLoading(true);
-        try {
-            const response = await getPurchaseInvoices({ skip: invoices.length, limit: HISTORY_PAGE_SIZE });
-            setInvoices(prev => {
-                const known = new Set(prev.map(entry => entry.id));
-                return [...prev, ...response.data.filter(entry => !known.has(entry.id))];
-            });
-            setHasMoreInvoices(response.data.length === HISTORY_PAGE_SIZE);
-        } catch (error) {
-            addToast(getApiErrorMessage(error, 'Failed to load more'), 'error');
-        } finally {
-            setInvoicesLoading(false);
-        }
-    };
 
     useEffect(() => { load(); }, [load]);
     useEffect(() => {
@@ -386,7 +368,7 @@ export default function Purchases() {
             });
             addToast('Purchase invoice saved!', 'success');
             setItems([emptyItem()]); setSupplierId(''); setSupplierSearch('');
-            setInvoiceNo(''); setInvoiceDate(new Date().toISOString().slice(0, 10));
+            setInvoiceNo(''); setInvoiceDate(toInputDate());
             purchaseRequestKeyRef.current = '';
             purchaseDraftFingerprintRef.current = '';
             load();
@@ -418,13 +400,15 @@ export default function Purchases() {
             <ModuleTabs tabs={purchaseTabs} />
 
             {view === 'history' ? (
-                <div className="surface" style={{ overflow: 'hidden' }}>
+                <>
+                <HistoryFilters history={history} searchLabel="Search by invoice number or supplier" />
+                <div className="surface surface--clip">
                     {invoicesLoading && invoices.length === 0 ? (
                         <div style={{ padding: '1.2rem' }}>
                             {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
                         </div>
                     ) : invoices.length === 0 ? (
-                        <div className="empty-state"><Truck size={36} /><span>No invoices yet</span></div>
+                        <div className="empty-state"><Truck size={36} /><span>{history.isFiltered ? 'No invoices match these filters' : 'No invoices yet'}</span></div>
                     ) : (
                         <>
                         <div className="table-wrap"><table className="data-table">
@@ -435,9 +419,9 @@ export default function Purchases() {
                                         <td className="cell-title" data-label="Invoice No." style={{ fontWeight: 600 }}>{inv.invoice_number || `#${inv.id}`}</td>
                                         <td data-label="Date" style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{new Date(inv.invoice_date).toLocaleDateString('en-IN')}</td>
                                         <td data-label="Supplier" style={{ color: 'var(--text-secondary)' }}>{getSupplierName(inv.supplier_id)}</td>
-                                        <td className="cell-key" data-label="Total" style={{ textAlign: 'right', fontWeight: 600, color: 'var(--accent)' }}>₹{inv.total_amount?.toFixed(2)}</td>
+                                        <td className="cell-key" data-label="Total" style={{ textAlign: 'right', fontWeight: 600, color: 'var(--accent)' }}>{formatCurrency(inv.total_amount)}</td>
                                         <td className="cell-hide" data-label="Details" style={{ textAlign: 'right' }}>
-                                            <button className="btn-icon" title="View Details"><Eye size={14} /></button>
+                                            <button className="btn-icon action-info" data-tip="View Details" aria-label="View Details"><Eye size={14} /></button>
                                         </td>
                                     </tr>
                                 ))}
@@ -445,7 +429,7 @@ export default function Purchases() {
                         </table></div>
                         {hasMoreInvoices && (
                             <div style={{ padding: '0.85rem', textAlign: 'center' }}>
-                                <button className="btn btn-ghost btn-sm" onClick={loadMoreInvoices} disabled={invoicesLoading}>
+                                <button className="btn btn-ghost btn-sm" onClick={() => loadMoreInvoices()} disabled={invoicesLoading}>
                                     {invoicesLoading ? 'Loading...' : 'Load more'}
                                 </button>
                             </div>
@@ -453,6 +437,7 @@ export default function Purchases() {
                         </>
                     )}
                 </div>
+                </>
             ) : (
                 <div className="entry-layout purchase-entry-layout">
                     <div className="entry-main">
@@ -615,9 +600,9 @@ export default function Purchases() {
                                 <div className="summary-row"><span>Mapped Items</span><span>{items.filter(it => it.product_id).length}</span></div>
                                 <div className="summary-row"><span>Total Qty</span><span>{totalQuantity}</span></div>
                                 <div className="summary-row"><span>Price Type</span><span>{priceIncludesTax ? 'Inclusive' : 'Exclusive'}</span></div>
-                                <div className="summary-row summary-row--total">
+                                <div className="summary-row summary-row--total summary-total">
                                     <span>Grand Total</span>
-                                    <span style={{ color: 'var(--accent)' }}>{`₹${totalAmount.toFixed(2)}`}</span>
+                                    <strong>{formatCurrency(totalAmount)}</strong>
                                 </div>
                             </div>
                             <div className="summary-actions">

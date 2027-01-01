@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Plus, Users, Building2, Pencil, Eye } from 'lucide-react';
+import { Plus, Users, Building2, Pencil, Eye, Search } from 'lucide-react';
 import { getCustomers, createCustomer, updateCustomer, getSuppliers, createSupplier, updateSupplier, getCustomerLedger } from '../api';
 import { useKeyboardShortcut } from '../hooks/useKeyboard';
 import { useToast } from '../hooks/useToast';
@@ -107,19 +107,16 @@ export default function Contacts() {
                         </button>
                     ))}
                 </div>
+                <div className="search-field">
+                    <Search size={16} />
+                    <input type="search" aria-label="Search contacts" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder={isCustomers ? 'Search by name or phone' : 'Search by company'} />
+                </div>
                 <button className="btn btn-primary" onClick={openAdd}>
                     <Plus size={15} /> {isCustomers ? 'New Customer' : 'New Supplier'} <kbd className="kbd">Alt+N</kbd>
                 </button>
             </div>
 
-            <div className="surface" style={{ padding: '1rem' }}>
-                <div className="form-group" style={{ maxWidth: 360 }}>
-                    <label className="form-label">Search Contacts</label>
-                    <input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search customers or suppliers" />
-                </div>
-            </div>
-
-            <div className="surface" style={{ overflow: 'hidden' }}>
+            <div className="surface surface--clip">
                 {loading ? (
                     <div style={{ padding: '1.5rem' }}>{[...Array(5)].map((_, i) => <div key={i} className="skeleton" style={{ height: 40, marginBottom: 6 }} />)}</div>
                 ) : isCustomers ? (
@@ -138,8 +135,8 @@ export default function Contacts() {
                                         <td data-label="Address" style={{ color: 'var(--text-muted)', fontSize: '0.8rem', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.address || '—'}</td>
                                         <td className="cell-actions" data-label="Actions" style={{ textAlign: 'right' }}>
                                             <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'flex-end' }}>
-                                                <button className="btn-icon" onClick={() => openLedger(c.id)} title="View Ledger"><Eye size={14} /></button>
-                                                <button className="btn-icon" onClick={() => openEdit(c)} title="Edit"><Pencil size={14} /></button>
+                                                <button className="btn-icon action-info" onClick={() => openLedger(c.id)} data-tip="View Ledger" aria-label="View Ledger"><Eye size={14} /></button>
+                                                <button className="btn-icon action-brand" onClick={() => openEdit(c)} data-tip="Edit" aria-label="Edit"><Pencil size={14} /></button>
                                             </div>
                                         </td>
                                     </tr>
@@ -162,7 +159,7 @@ export default function Contacts() {
                                         <td data-label="Email" style={{ color: 'var(--text-secondary)' }}>{s.email || '—'}</td>
                                         <td data-label="GST No." style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{s.gst_number || '—'}</td>
                                         <td className="cell-actions" data-label="Actions" style={{ textAlign: 'right' }}>
-                                            <button className="btn-icon" onClick={() => openEdit(s)} title="Edit"><Pencil size={14} /></button>
+                                            <button className="btn-icon action-brand" onClick={() => openEdit(s)} data-tip="Edit" aria-label="Edit"><Pencil size={14} /></button>
                                         </td>
                                     </tr>
                                 ))}

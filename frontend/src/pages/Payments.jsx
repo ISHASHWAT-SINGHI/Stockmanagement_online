@@ -2,11 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { CreditCard } from 'lucide-react';
 import { getPayments, getSupplierPayments, getCustomers, getSuppliers } from '../api';
 import { useToast } from '../hooks/useToast';
+import { formatCurrency } from '../utils/format';
 import ModuleTabs from '../components/ModuleTabs';
-
-function formatCurrency(value) {
-    return `₹${Number(value || 0).toFixed(2)}`;
-}
 
 function getApiErrorMessage(error, fallback) {
     const message = error?.response?.data?.detail || error?.message || fallback;
@@ -82,18 +79,10 @@ export default function Payments() {
 
     return (
         <div className="page-stack">
-            <div>
-                <div className="page-header">
-                    <div>
-                        <h2 style={{ fontSize: '1.15rem', marginBottom: '0.2rem' }}>Payments</h2>
-                        <p style={{ color: 'var(--text-muted)' }}>Customer collections and supplier payments in one accounting view.</p>
-                    </div>
-                </div>
-                <ModuleTabs tabs={accountingTabs} />
-            </div>
+            <ModuleTabs tabs={accountingTabs} />
 
             <div className="split-layout">
-                <div className="surface" style={{ overflow: 'hidden' }}>
+                <div className="surface surface--clip">
                     <div style={{ padding: '1rem', borderBottom: '1px solid var(--border)' }}>
                         <p style={{ fontWeight: 700 }}>Customer Collections</p>
                     </div>
@@ -129,7 +118,7 @@ export default function Payments() {
                     )}
                 </div>
 
-                <div className="surface" style={{ overflow: 'hidden' }}>
+                <div className="surface surface--clip">
                     <div style={{ padding: '1rem', borderBottom: '1px solid var(--border)' }}>
                         <p style={{ fontWeight: 700 }}>Supplier Payments</p>
                     </div>

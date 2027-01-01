@@ -12,15 +12,8 @@ import {
     updateStockReturn,
 } from '../api';
 import { useToast } from '../hooks/useToast';
+import { formatCurrency, toInputDate } from '../utils/format';
 import ModuleTabs from '../components/ModuleTabs';
-
-function getToday() {
-    return new Date().toISOString().slice(0, 10);
-}
-
-function formatCurrency(value) {
-    return `₹${Number(value || 0).toFixed(2)}`;
-}
 
 function getApiErrorMessage(error, fallback) {
     const message = error?.response?.data?.detail || error?.message || fallback;
@@ -59,7 +52,7 @@ export default function StockReturns() {
     const [batchOptions, setBatchOptions] = useState({});
     const [returnForm, setReturnForm] = useState({
         supplier_id: '',
-        return_date: getToday(),
+        return_date: toInputDate(),
         status: 'Pending',
         credit_amount: '',
         reason: '',
@@ -194,7 +187,7 @@ export default function StockReturns() {
             addToast('Stock return saved.', 'success');
             setReturnForm({
                 supplier_id: '',
-                return_date: getToday(),
+                return_date: toInputDate(),
                 status: 'Pending',
                 credit_amount: '',
                 reason: '',
@@ -270,16 +263,7 @@ export default function StockReturns() {
 
     return (
         <div className="page-stack">
-            <div>
-                <div className="page-header">
-                    <div>
-                        <h2 style={{ fontSize: '1.15rem', marginBottom: '0.2rem' }}>
-                            {tab === 'damage' ? 'Damage / Expiry' : tab === 'history' ? 'Return History' : 'Supplier Stock Returns'}
-                        </h2>
-                    </div>
-                </div>
-                <ModuleTabs tabs={returnTabs} />
-            </div>
+            <ModuleTabs tabs={returnTabs} />
 
             {tab === 'returns' ? (
                 <>
@@ -430,7 +414,7 @@ export default function StockReturns() {
                         </div>
                     </div>
 
-                    <div className="surface" style={{ overflow: 'hidden' }}>
+                    <div className="surface surface--clip">
                         {loading ? (
                             <div style={{ padding: '1.2rem' }}>
                                 {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
@@ -543,7 +527,7 @@ export default function StockReturns() {
                         </div>
                     </div>
 
-                    <div className="surface" style={{ overflow: 'hidden' }}>
+                    <div className="surface surface--clip">
                         {loading ? (
                             <div style={{ padding: '1.2rem' }}>
                                 {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
@@ -580,7 +564,7 @@ export default function StockReturns() {
                 </>
             ) : (
                 <div className="split-layout">
-                    <div className="surface" style={{ overflow: 'hidden' }}>
+                    <div className="surface surface--clip">
                         <div style={{ padding: '1rem', borderBottom: '1px solid var(--border)' }}>
                             <p style={{ fontWeight: 700 }}>Supplier Return History</p>
                         </div>
@@ -611,7 +595,7 @@ export default function StockReturns() {
                             </table></div>
                         )}
                     </div>
-                    <div className="surface" style={{ overflow: 'hidden' }}>
+                    <div className="surface surface--clip">
                         <div style={{ padding: '1rem', borderBottom: '1px solid var(--border)' }}>
                             <p style={{ fontWeight: 700 }}>Damage / Expiry History</p>
                         </div>

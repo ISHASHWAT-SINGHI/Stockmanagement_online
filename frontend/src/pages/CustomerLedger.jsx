@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
-import { BookUser, ReceiptText } from 'lucide-react';
+import { BookUser, ReceiptText, Search } from 'lucide-react';
 import { getAccountingSummary, getCustomerLedger, getCustomerLedgerOverview } from '../api';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useToast } from '../hooks/useToast';
+import { formatCurrency } from '../utils/format';
 import ModuleTabs from '../components/ModuleTabs';
-
-function formatCurrency(value) {
-    return `₹${Number(value || 0).toFixed(2)}`;
-}
 
 function getApiErrorMessage(error, fallback) {
     const message = error?.response?.data?.detail || error?.message || fallback;
@@ -98,21 +95,7 @@ export default function CustomerLedger() {
 
     return (
         <div className="page-stack">
-            <div>
-                <div className="page-header">
-                    <div>
-                        <h2 style={{ fontSize: '1.15rem', marginBottom: '0.2rem' }}>Customer Ledger</h2>
-                    </div>
-                </div>
-                <ModuleTabs tabs={accountingTabs} />
-            </div>
-
-            <div className="surface" style={{ padding: '1rem' }}>
-                <div className="form-group" style={{ maxWidth: 360 }}>
-                    <label className="form-label">Search Customers</label>
-                    <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search by name, phone, or GST" />
-                </div>
-            </div>
+            <ModuleTabs tabs={accountingTabs} />
 
             <div className="stat-grid">
                 {[
@@ -125,6 +108,11 @@ export default function CustomerLedger() {
                         <strong style={{ fontSize: '1.25rem', color }}>{formatCurrency(value)}</strong>
                     </div>
                 ))}
+            </div>
+
+            <div className="search-field">
+                <Search size={16} />
+                <input type="search" aria-label="Search customers" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search customers by name, phone, or GST" />
             </div>
 
             <div className="split-layout split-layout--wide-left">
@@ -151,7 +139,7 @@ export default function CustomerLedger() {
                                 {rows.map((customer) => {
                                     const isSelected = selectedCustomerId === customer.customer_id;
                                     return (
-                                        <tr key={customer.customer_id} onClick={() => selectCustomer(customer.customer_id)} style={{ cursor: 'pointer' }}>
+                                        <tr key={customer.customer_id} className={isSelected ? 'is-selected' : undefined} onClick={() => selectCustomer(customer.customer_id)} style={{ cursor: 'pointer' }}>
                                             <td className="cell-title" data-label="Customer" style={{ fontWeight: isSelected ? 700 : 500, color: isSelected ? 'var(--brand)' : undefined }}>{customer.customer_name}</td>
                                             <td data-label="Phone">{customer.phone || '—'}</td>
                                             <td data-label="Billed" style={{ textAlign: 'right' }}>{formatCurrency(customer.total_billed || customer.total_credit || 0)}</td>

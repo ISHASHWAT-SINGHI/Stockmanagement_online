@@ -5,23 +5,23 @@ import { useLogout } from '../hooks/useLogout';
 import { useTheme } from '../hooks/useTheme';
 
 const titles = {
-    '/': 'Dashboard',
-    '/products': 'Products',
-    '/sales': 'Sales & Billing',
-    '/sales/history': 'Sales & Billing',
-    '/purchases': 'Purchases',
-    '/purchases/history': 'Purchases',
-    '/contacts': 'Contacts',
-    '/daily-ledger': 'Accounting',
-    '/customer-ledger': 'Accounting',
-    '/supplier-ledger': 'Accounting',
-    '/payments': 'Accounting',
-    '/stock-returns': 'Returns & Adjustments',
-    '/stock-adjustments': 'Returns & Adjustments',
-    '/returns-history': 'Returns & Adjustments',
-    '/credit-notes': 'Returns & Adjustments',
-    '/sales-returns': 'Sales Returns',
-    '/settings': 'Settings',
+    '/': ['Dashboard', 'How the business is doing today'],
+    '/products': ['Products', 'Stock, prices and packing'],
+    '/sales': ['New Bill', 'Sales'],
+    '/sales/history': ['Bill History', 'Sales'],
+    '/sales-returns': ['Sales Returns', 'Sales'],
+    '/purchases': ['New Purchase', 'Purchases'],
+    '/purchases/history': ['Purchase History', 'Purchases'],
+    '/contacts': ['Contacts', 'Customers and suppliers'],
+    '/daily-ledger': ['Daily Ledger', 'Accounting'],
+    '/customer-ledger': ['Customer Ledger', 'Accounting'],
+    '/supplier-ledger': ['Supplier Ledger', 'Accounting'],
+    '/payments': ['Payments', 'Accounting'],
+    '/stock-returns': ['Supplier Stock Returns', 'Returns'],
+    '/credit-notes': ['Supplier Credit Notes', 'Returns'],
+    '/stock-adjustments': ['Damage / Expiry', 'Returns'],
+    '/returns-history': ['Return History', 'Returns'],
+    '/settings': ['Settings', 'Business and invoice details'],
 };
 
 export default function Navbar() {
@@ -35,12 +35,15 @@ export default function Navbar() {
         return () => clearInterval(timer);
     }, []);
 
-    const title = titles[location.pathname] || 'StockPro';
+    const [title, subtitle] = titles[location.pathname] || ['StockPro', ''];
 
     return (
         <header className="navbar">
             <div className="brand-mark navbar__brand"><BarChart3 size={18} /></div>
-            <h1 className="navbar__title">{title}</h1>
+            <div className="navbar__heading">
+                <h1 className="navbar__title">{title}</h1>
+                <p className="navbar__subtitle">{subtitle}</p>
+            </div>
 
             <span className="navbar__clock">
                 {time.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}

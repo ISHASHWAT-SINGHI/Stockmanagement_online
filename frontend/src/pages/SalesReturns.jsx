@@ -1,16 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReceiptText, Save, Search } from 'lucide-react';
 import { createSalesReturn, getSale, getSales, getSalesReturns } from '../api';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useToast } from '../hooks/useToast';
+import { formatCurrency, toInputDate } from '../utils/format';
 import ModuleTabs from '../components/ModuleTabs';
-
-function getToday() {
-    return new Date().toISOString().slice(0, 10);
-}
-
-function formatCurrency(value) {
-    return `₹${Number(value || 0).toFixed(2)}`;
-}
 
 function getApiErrorMessage(error, fallback) {
     const message = error?.response?.data?.detail || error?.message || fallback;
@@ -24,6 +18,16 @@ const salesTabs = [
     { label: 'Sales Returns', path: '/sales-returns' },
 ];
 
+const BILL_RESULTS = 30;
+
+// A date such as 30/12/2026 finds that day's bills; anything else is a text search.
+function getBillQuery(text) {
+    const match = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (!match) return text ? { search: text } : {};
+    const day = `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`;
+    return { date_from: day, date_to: day };
+}
+
 function getBillCustomerLabel(bill) {
     if (bill?.customer?.name) return bill.customer.name;
     if (bill?.customer_id) return `Customer #${bill.customer_id}`;
@@ -32,15 +36,16 @@ function getBillCustomerLabel(bill) {
 
 export default function SalesReturns() {
     const { addToast } = useToast();
-    const searchInputRef = useRef(null);
+    const formRef = useRef(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [salesReturns, setSalesReturns] = useState([]);
     const [bills, setBills] = useState([]);
+    const [billsLoading, setBillsLoading] = useState(true);
     const [selectedBillId, setSelectedBillId] = useState('');
     const [selectedBill, setSelectedBill] = useState(null);
     const [billSearch, setBillSearch] = useState('');
-    const [returnDate, setReturnDate] = useState(getToday());
+    const [returnDate, setReturnDate] = useState(toInputDate());
     const [settlementType, setSettlementType] = useState('Customer Credit / Store Credit');
     const [reason, setReason] = useState('');
     const [notes, setNotes] = useState('');
@@ -49,12 +54,8 @@ export default function SalesReturns() {
     const load = async () => {
         setLoading(true);
         try {
-            const [returnsResponse, billsResponse] = await Promise.all([
-                getSalesReturns(),
-                getSales({ limit: 1000 }),
-            ]);
-            setSalesReturns(returnsResponse.data);
-            setBills(billsResponse.data);
+            const response = await getSalesReturns();
+            setSalesReturns(response.data);
         } catch (error) {
             addToast(getApiErrorMessage(error, 'Failed to load sales returns'), 'error');
         } finally {
@@ -66,6 +67,20 @@ export default function SalesReturns() {
         load();
     }, []);
 
+    // Look bills up on the server so that old bills can be found too.
+    const billQuery = useDebouncedValue(billSearch.trim());
+    useEffect(() => {
+        let active = true;
+        setBillsLoading(true);
+        getSales({ limit: BILL_RESULTS, ...getBillQuery(billQuery) })
+            .then((response) => { if (active) setBills(response.data); })
+            .catch((error) => { if (active) addToast(getApiErrorMessage(error, 'Failed to load bills'), 'error'); })
+            .finally(() => { if (active) setBillsLoading(false); });
+        return () => {
+            active = false;
+        };
+    }, [addToast, billQuery]);
+
     const returnedQuantities = useMemo(() => {
         const summary = {};
         salesReturns.forEach((returnEntry) => {
@@ -75,25 +90,6 @@ export default function SalesReturns() {
         });
         return summary;
     }, [salesReturns]);
-
-    const filteredBills = useMemo(() => {
-        const query = billSearch.toLowerCase().trim();
-        const sorted = [...bills].sort((a, b) => new Date(b.bill_date) - new Date(a.bill_date));
-        if (!query) return sorted.slice(0, 10);
-
-        return sorted.filter((bill) => {
-            const customerName = bill.customer?.name?.toLowerCase() || '';
-            const customerPhone = bill.customer?.phone || '';
-            const billNumber = bill.bill_number?.toLowerCase() || '';
-            const billDate = new Date(bill.bill_date).toLocaleDateString('en-IN').toLowerCase();
-            return (
-                billNumber.includes(query) ||
-                customerName.includes(query) ||
-                customerPhone.includes(query) ||
-                billDate.includes(query)
-            );
-        });
-    }, [bills, billSearch]);
 
     const handleBillSelect = async (value) => {
         const billId = value ? Number(value) : '';
@@ -118,6 +114,12 @@ export default function SalesReturns() {
         } catch (error) {
             addToast(getApiErrorMessage(error, 'Failed to load bill details'), 'error');
         }
+    };
+
+    const pickBill = async (billId) => {
+        await handleBillSelect(billId);
+        // On small screens the form sits below the list, so move to it.
+        if (window.matchMedia('(max-width: 1279px)').matches) formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
     const updateItemForm = (saleItemId, patch) => {
@@ -193,7 +195,7 @@ export default function SalesReturns() {
             setSelectedBillId('');
             setSelectedBill(null);
             setBillSearch('');
-            setReturnDate(getToday());
+            setReturnDate(toInputDate());
             setSettlementType('Customer Credit / Store Credit');
             setReason('');
             setNotes('');
@@ -208,120 +210,58 @@ export default function SalesReturns() {
 
     return (
         <div className="page-stack">
-            <div>
-                <div className="page-header">
-                    <div>
-                        <h2 style={{ fontSize: '1.15rem', marginBottom: '0.2rem' }}>Sales Returns</h2>
-                        <p style={{ color: 'var(--text-muted)' }}>Search a bill, review eligible items, and save the return.</p>
-                    </div>
-                    <button className="btn btn-primary hide-mobile" onClick={saveReturn} disabled={saving || !selectedBill}>
-                        <Save size={14} /> {saving ? 'Saving...' : 'Save Return'}
-                    </button>
-                </div>
-                <ModuleTabs tabs={salesTabs} />
-            </div>
+            <ModuleTabs tabs={salesTabs} />
 
-            <div className="surface page-stack" style={{ padding: '1rem' }}>
-                <div className="form-group">
-                    <label className="form-label">Search Bills</label>
-                    <div style={{ position: 'relative' }}>
-                        <Search size={14} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                        <input
-                            ref={searchInputRef}
-                            value={billSearch}
-                            onChange={(event) => setBillSearch(event.target.value)}
-                            placeholder="Search by bill number, customer name, phone, or date"
-                            style={{ paddingLeft: '2rem' }}
-                        />
-                    </div>
-                </div>
-
-                <div className="surface" style={{ padding: '0.85rem', background: 'var(--bg-elevated)' }}>
-                    {filteredBills.length === 0 ? (
-                        <div className="empty-state" style={{ minHeight: 150 }}>
-                            <ReceiptText size={34} />
-                            <span>No bill selected</span>
-                            <span style={{ color: 'var(--text-muted)' }}>Search or select a bill to start a return.</span>
-                            <button className="btn btn-primary btn-sm" onClick={() => searchInputRef.current?.focus()}>Search Bills</button>
+            <div className="return-layout">
+                <div className="surface return-bills">
+                    <div className="return-bills__search">
+                        <div className="search-field">
+                            <Search size={16} />
+                            <input
+                                type="search"
+                                aria-label="Search bills"
+                                value={billSearch}
+                                onChange={(event) => setBillSearch(event.target.value)}
+                                placeholder="Bill number, customer, phone or date"
+                            />
                         </div>
+                    </div>
+                    {billsLoading && bills.length === 0 ? (
+                        <div style={{ padding: '1rem' }}>
+                            {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 44, marginBottom: 8 }} />)}
+                        </div>
+                    ) : bills.length === 0 ? (
+                        <div className="empty-state"><ReceiptText size={32} /><span>No bills found</span></div>
                     ) : (
-                        <div style={{ display: 'grid', gap: '0.45rem' }}>
-                            {filteredBills.map((bill) => (
+                        <div className="return-bills__list scrollbar">
+                            {bills.map((bill) => (
                                 <button
                                     key={bill.id}
-                                    className="btn btn-ghost btn-sm"
-                                    onClick={() => handleBillSelect(String(bill.id))}
-                                    style={{
-                                        justifyContent: 'space-between',
-                                        background: Number(selectedBillId) === bill.id ? 'var(--accent-light)' : 'var(--bg-surface)',
-                                        border: '1px solid var(--border)',
-                                        padding: '0.85rem 1rem',
-                                    }}
+                                    type="button"
+                                    className={`return-bill ${Number(selectedBillId) === bill.id ? 'is-active' : ''}`}
+                                    aria-pressed={Number(selectedBillId) === bill.id}
+                                    onClick={() => pickBill(bill.id)}
                                 >
-                                    <span style={{ textAlign: 'left' }}>
-                                        {bill.bill_number} · {getBillCustomerLabel(bill)}
-                                        {bill.customer?.phone ? ` · ${bill.customer.phone}` : ''}
-                                    </span>
-                                    <span style={{ color: 'var(--text-muted)' }}>{new Date(bill.bill_date).toLocaleDateString('en-IN')}</span>
+                                    <strong>{bill.bill_number}</strong>
+                                    <strong>{formatCurrency(bill.grand_total)}</strong>
+                                    <span>{getBillCustomerLabel(bill)}{bill.customer?.phone ? ` · ${bill.customer.phone}` : ''}</span>
+                                    <span>{new Date(bill.bill_date).toLocaleDateString('en-IN')}</span>
                                 </button>
                             ))}
                         </div>
                     )}
                 </div>
 
-                <div className="form-grid form-grid--4">
-                    <div className="form-group">
-                        <label className="form-label">Bill</label>
-                        <select value={selectedBillId} onChange={(event) => handleBillSelect(event.target.value)}>
-                            <option value="">Select bill</option>
-                            {bills.map((bill) => (
-                                <option key={bill.id} value={bill.id}>
-                                    {bill.bill_number} · {new Date(bill.bill_date).toLocaleDateString('en-IN')} · {formatCurrency(bill.grand_total)}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                    <div className="form-group">
-                        <label className="form-label">Return Date</label>
-                        <input type="date" value={returnDate} onChange={(event) => setReturnDate(event.target.value)} />
-                    </div>
-                    <div className="form-group">
-                        <label className="form-label">Settlement</label>
-                        <select value={settlementType} onChange={(event) => setSettlementType(event.target.value)}>
-                            <option value="Cash Refund">Cash Refund</option>
-                            <option value="UPI Refund">UPI Refund</option>
-                            <option value="Adjust Against Due">Adjust Against Due</option>
-                            <option value="Customer Credit / Store Credit">Customer Credit / Store Credit</option>
-                            <option value="No Refund">No Refund</option>
-                        </select>
-                    </div>
-                    <div className="form-group">
-                        <label className="form-label">Customer</label>
-                        <input value={selectedBill ? getBillCustomerLabel(selectedBill) : 'Select a bill first'} readOnly />
-                    </div>
-                </div>
-
-                <div className="form-grid form-grid--2">
-                    <div className="form-group">
-                        <label className="form-label">Return Reason</label>
-                        <textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Customer return reason, correction note, quality issue..." />
-                    </div>
-                    <div className="form-group">
-                        <label className="form-label">Notes</label>
-                        <textarea rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional internal note" />
-                    </div>
-                </div>
-
-                {!selectedBill ? (
-                    <div className="empty-state" style={{ minHeight: 180 }}>
-                        <ReceiptText size={34} />
-                        <span>No bill selected</span>
-                        <span style={{ color: 'var(--text-muted)' }}>Search or select a bill to start a return.</span>
-                        <button className="btn btn-primary btn-sm" onClick={() => searchInputRef.current?.focus()}>Search Bills</button>
-                    </div>
-                ) : (
-                    <>
-                        <div className="surface" style={{ padding: '1rem', background: 'var(--bg-elevated)' }}>
+                <div className="surface return-form" ref={formRef}>
+                    {!selectedBill ? (
+                        <div className="empty-state">
+                            <ReceiptText size={40} />
+                            <strong>Choose a bill to start a return</strong>
+                            <span>Pick one from the list, or search for an older bill.</span>
+                        </div>
+                    ) : (
+                        <>
+                        <div className="return-summary">
                             <div className="stat-grid">
                                 <div>
                                     <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Bill</p>
@@ -342,16 +282,12 @@ export default function SalesReturns() {
                             </div>
                         </div>
 
-                        <div className="surface" style={{ overflow: 'hidden' }}>
-                            <div className="table-wrap"><table className="data-table">
+                            <div className="table-wrap return-items"><table className="data-table">
                                 <thead>
                                     <tr>
                                         <th>Item</th>
-                                        <th style={{ textAlign: 'right' }}>Sold</th>
-                                        <th style={{ textAlign: 'right' }}>Returned</th>
-                                        <th style={{ textAlign: 'right' }}>Remaining</th>
-                                        <th style={{ textAlign: 'right' }}>Qty to Return</th>
-                                        <th style={{ textAlign: 'right' }}>Amount</th>
+                                        <th>Return Qty</th>
+                                        <th>Amount (₹)</th>
                                         <th>Stock Action</th>
                                         <th>Item Reason</th>
                                     </tr>
@@ -361,89 +297,108 @@ export default function SalesReturns() {
                                         const row = itemForms[item.id] || {};
                                         const returned = returnedQuantities[item.id] || 0;
                                         const remaining = Math.max(0, Number(item.quantity || 0) - returned);
+                                        const suggestedAmount = (Number(row.quantity) || 0) * ((Number(item.final_amount) || 0) / Math.max(Number(item.quantity) || 1, 1));
                                         return (
                                             <tr key={item.id}>
-                                                <td className="cell-title" data-label="Item">{item.product_name_snapshot || item.product?.product_name || `Item #${item.id}`}</td>
-                                                <td data-label="Sold" style={{ textAlign: 'right' }}>{item.quantity}</td>
-                                                <td data-label="Returned" style={{ textAlign: 'right' }}>{returned}</td>
-                                                <td data-label="Remaining" style={{ textAlign: 'right', fontWeight: 700 }}>{remaining}</td>
-                                                <td data-label="Qty to Return" style={{ textAlign: 'right' }}>
-                                                    <input
-                                                        type="number"
-                                                        min={0}
-                                                        max={remaining}
-                                                        value={row.quantity || ''}
-                                                        onChange={(event) => updateItemForm(item.id, { quantity: event.target.value })}
-                                                        style={{ width: 90, marginLeft: 'auto' }}
-                                                    />
+                                                <td className="cell-title" data-label="Item">
+                                                    {item.product_name_snapshot || item.product?.product_name || `Item #${item.id}`}
+                                                    <small>Sold {item.quantity} · Returned {returned} · <b>{remaining} left</b></small>
                                                 </td>
-                                                <td data-label="Amount" style={{ textAlign: 'right' }}>
-                                                    <input
-                                                        type="number"
-                                                        min={0}
-                                                        step={0.01}
-                                                        value={row.amount || ''}
-                                                        onChange={(event) => updateItemForm(item.id, { amount: event.target.value })}
-                                                        style={{ width: 120, marginLeft: 'auto' }}
-                                                    />
+                                                <td data-label="Return Qty">
+                                                    <input type="number" inputMode="numeric" min={0} max={remaining} disabled={remaining === 0} value={row.quantity || ''} placeholder="0" onChange={(event) => updateItemForm(item.id, { quantity: event.target.value })} />
+                                                </td>
+                                                <td data-label="Amount (₹)">
+                                                    <input type="number" inputMode="decimal" min={0} step={0.01} disabled={remaining === 0} value={row.amount || ''} placeholder={suggestedAmount.toFixed(2)} onChange={(event) => updateItemForm(item.id, { amount: event.target.value })} />
                                                 </td>
                                                 <td data-label="Stock Action">
-                                                    <select value={row.stock_action || 'SELLABLE'} onChange={(event) => updateItemForm(item.id, { stock_action: event.target.value })}>
+                                                    <select value={row.stock_action || 'SELLABLE'} disabled={remaining === 0} onChange={(event) => updateItemForm(item.id, { stock_action: event.target.value })}>
                                                         <option value="SELLABLE">Sellable</option>
                                                         <option value="DAMAGED">Damaged</option>
                                                         <option value="NON_SELLABLE">Non-sellable</option>
                                                     </select>
                                                 </td>
                                                 <td data-label="Item Reason">
-                                                    <input value={row.reason || ''} onChange={(event) => updateItemForm(item.id, { reason: event.target.value })} placeholder="Optional line reason" />
+                                                    <input value={row.reason || ''} disabled={remaining === 0} onChange={(event) => updateItemForm(item.id, { reason: event.target.value })} placeholder="Optional" />
                                                 </td>
                                             </tr>
                                         );
                                     })}
                                 </tbody>
                             </table></div>
-                        </div>
-                    </>
-                )}
 
-                <div className="surface" style={{ overflow: 'hidden' }}>
-                    {loading ? (
-                        <div style={{ padding: '1.2rem' }}>
-                            {[...Array(5)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
-                        </div>
-                    ) : salesReturns.length === 0 ? (
-                        <div className="empty-state" style={{ minHeight: 170 }}>
-                            <ReceiptText size={34} />
-                            <span>No sales returns yet</span>
-                            <span style={{ color: 'var(--text-muted)' }}>Returns created against bills will appear here.</span>
-                        </div>
-                    ) : (
-                        <div className="table-wrap"><table className="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Return No.</th>
-                                    <th>Date</th>
-                                    <th>Bill</th>
-                                    <th>Settlement</th>
-                                    <th>Status</th>
-                                    <th style={{ textAlign: 'right' }}>Amount</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {salesReturns.map((entry) => (
-                                    <tr key={entry.id}>
-                                        <td className="cell-title" data-label="Return No." style={{ fontWeight: 600 }}>{entry.return_number || `SR-${entry.id}`}</td>
-                                        <td data-label="Date">{new Date(entry.return_date).toLocaleDateString('en-IN')}</td>
-                                        <td data-label="Bill">{entry.bill_id ? `Bill #${entry.bill_id}` : '—'}</td>
-                                        <td data-label="Settlement">{entry.settlement_type}</td>
-                                        <td data-label="Status">{entry.status}</td>
-                                        <td className="cell-key" data-label="Amount" style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(entry.total_amount)}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table></div>
+                            <div className="form-grid form-grid--2">
+                                <div className="form-group">
+                                    <label className="form-label">Return Date</label>
+                                    <input type="date" value={returnDate} onChange={(event) => setReturnDate(event.target.value)} />
+                                </div>
+                                <div className="form-group">
+                                    <label className="form-label">Settlement</label>
+                                    <select value={settlementType} onChange={(event) => setSettlementType(event.target.value)}>
+                                        <option value="Cash Refund">Cash Refund</option>
+                                        <option value="UPI Refund">UPI Refund</option>
+                                        <option value="Adjust Against Due">Adjust Against Due</option>
+                                        <option value="Customer Credit / Store Credit">Customer Credit / Store Credit</option>
+                                        <option value="No Refund">No Refund</option>
+                                    </select>
+                                </div>
+                                <div className="form-group">
+                                    <label className="form-label">Return Reason</label>
+                                    <textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Customer return reason, correction note, quality issue..." />
+                                </div>
+                                <div className="form-group">
+                                    <label className="form-label">Notes</label>
+                                    <textarea rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional internal note" />
+                                </div>
+                            </div>
+
+                            <div className="return-form__footer hide-mobile">
+                                <button type="button" className="btn btn-primary" onClick={saveReturn} disabled={saving}>
+                                    <Save size={15} /> {saving ? 'Saving...' : 'Save Return'}
+                                </button>
+                            </div>
+                        </>
                     )}
                 </div>
+            </div>
+
+            <div className="surface surface--clip">
+                <div className="card-heading"><h2>Saved returns</h2></div>
+                {loading ? (
+                    <div style={{ padding: '1.2rem' }}>
+                        {[...Array(5)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
+                    </div>
+                ) : salesReturns.length === 0 ? (
+                    <div className="empty-state" style={{ minHeight: 170 }}>
+                        <ReceiptText size={34} />
+                        <span>No sales returns yet</span>
+                        <span style={{ color: 'var(--text-muted)' }}>Returns created against bills will appear here.</span>
+                    </div>
+                ) : (
+                    <div className="table-wrap"><table className="data-table">
+                        <thead>
+                            <tr>
+                                <th>Return No.</th>
+                                <th>Date</th>
+                                <th>Bill</th>
+                                <th>Settlement</th>
+                                <th>Status</th>
+                                <th style={{ textAlign: 'right' }}>Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {salesReturns.map((entry) => (
+                                <tr key={entry.id}>
+                                    <td className="cell-title" data-label="Return No." style={{ fontWeight: 600 }}>{entry.return_number || `SR-${entry.id}`}</td>
+                                    <td data-label="Date">{new Date(entry.return_date).toLocaleDateString('en-IN')}</td>
+                                    <td data-label="Bill">{entry.bill_id ? `Bill #${entry.bill_id}` : '—'}</td>
+                                    <td data-label="Settlement">{entry.settlement_type}</td>
+                                    <td data-label="Status">{entry.status}</td>
+                                    <td className="cell-key" data-label="Amount" style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(entry.total_amount)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table></div>
+                )}
             </div>
 
             {selectedBill && (

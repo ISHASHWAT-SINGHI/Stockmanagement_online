@@ -2,15 +2,8 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, RefreshCw, Download } from 'lucide-react';
 import { getAccountingSummary, getDailyLedger } from '../api';
 import { useToast } from '../hooks/useToast';
+import { formatCurrency, toInputDate } from '../utils/format';
 import ModuleTabs from '../components/ModuleTabs';
-
-function getToday() {
-    return new Date().toISOString().slice(0, 10);
-}
-
-function formatCurrency(value) {
-    return `₹${Number(value || 0).toFixed(2)}`;
-}
 
 function getApiErrorMessage(error, fallback) {
     const message = error?.response?.data?.detail || error?.message || fallback;
@@ -27,7 +20,7 @@ const accountingTabs = [
 
 export default function DailyLedger() {
     const { addToast } = useToast();
-    const [ledgerDate, setLedgerDate] = useState(getToday());
+    const [ledgerDate, setLedgerDate] = useState(toInputDate());
     const [loading, setLoading] = useState(true);
     const [ledger, setLedger] = useState(null);
     const [summary, setSummary] = useState({ total_customer_receivable: 0, total_supplier_payable: 0, net_position: 0 });
@@ -101,10 +94,6 @@ export default function DailyLedger() {
 
             <div className="surface page-stack" style={{ padding: '1rem' }}>
                 <div className="ledger-toolbar">
-                    <div className="ledger-toolbar__intro">
-                        <h2 className="page-title" style={{ fontSize: '1.15rem' }}>Daily Ledger</h2>
-                        <p style={{ color: 'var(--text-muted)' }}>End-of-day collections, credit sales, returns, and outstanding summary.</p>
-                    </div>
                     <div className="ledger-toolbar__actions">
                         <label className="ledger-toolbar__date">
                             <CalendarDays size={16} color="var(--text-muted)" />

@@ -2,11 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { getStockReturns, getSuppliers } from '../api';
 import { useToast } from '../hooks/useToast';
+import { formatCurrency } from '../utils/format';
 import ModuleTabs from '../components/ModuleTabs';
-
-function formatCurrency(value) {
-    return `₹${Number(value || 0).toFixed(2)}`;
-}
 
 function getApiErrorMessage(error, fallback) {
     const message = error?.response?.data?.detail || error?.message || fallback;
@@ -69,17 +66,9 @@ export default function CreditNotes() {
 
     return (
         <div className="page-stack">
-            <div>
-                <div className="page-header">
-                    <div>
-                        <h2 style={{ fontSize: '1.15rem', marginBottom: '0.2rem' }}>Supplier Credit Notes</h2>
-                        <p style={{ color: 'var(--text-muted)' }}>Credit notes received from suppliers against stock returned to supplier/company.</p>
-                    </div>
-                </div>
-                <ModuleTabs tabs={returnTabs} />
-            </div>
+            <ModuleTabs tabs={returnTabs} />
 
-            <div className="surface" style={{ overflow: 'hidden' }}>
+            <div className="surface surface--clip">
                 {loading ? (
                     <div style={{ padding: '1.2rem' }}>
                         {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 42, marginBottom: 8 }} />)}

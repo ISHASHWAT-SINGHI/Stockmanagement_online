@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookMarked, CreditCard, Save, Truck } from 'lucide-react';
+import { BookMarked, CreditCard, Save, Truck, Search } from 'lucide-react';
 import { createSupplierPayment, getAccountingSummary, getSupplierLedger, getSupplierLedgerOverview } from '../api';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useToast } from '../hooks/useToast';
+import { formatCurrency } from '../utils/format';
 import ModuleTabs from '../components/ModuleTabs';
-
-function formatCurrency(value) {
-    return `₹${Number(value || 0).toFixed(2)}`;
-}
 
 function getApiErrorMessage(error, fallback) {
     const message = error?.response?.data?.detail || error?.message || fallback;
@@ -133,13 +130,6 @@ export default function SupplierLedger() {
         <div className="page-stack">
             <ModuleTabs tabs={accountingTabs} />
 
-            <div className="surface" style={{ padding: '1rem' }}>
-                <div className="form-group" style={{ maxWidth: 360 }}>
-                    <label className="form-label">Search Suppliers</label>
-                    <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search by name, phone, or GST" />
-                </div>
-            </div>
-
             <div className="stat-grid">
                 {[
                     ['Customer Receivable', summary.total_customer_receivable, 'var(--danger)'],
@@ -151,6 +141,11 @@ export default function SupplierLedger() {
                         <strong style={{ fontSize: '1.25rem', color }}>{formatCurrency(value)}</strong>
                     </div>
                 ))}
+            </div>
+
+            <div className="search-field">
+                <Search size={16} />
+                <input type="search" aria-label="Search suppliers" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search suppliers by name, phone, or GST" />
             </div>
 
             <div className="split-layout split-layout--wide-left">
@@ -177,7 +172,7 @@ export default function SupplierLedger() {
                                 {rows.map((supplier) => {
                                     const isSelected = selectedSupplierId === supplier.supplier_id;
                                     return (
-                                        <tr key={supplier.supplier_id} onClick={() => selectSupplier(supplier.supplier_id)} style={{ cursor: 'pointer' }}>
+                                        <tr key={supplier.supplier_id} className={isSelected ? 'is-selected' : undefined} onClick={() => selectSupplier(supplier.supplier_id)} style={{ cursor: 'pointer' }}>
                                             <td className="cell-title" data-label="Supplier" style={{ fontWeight: isSelected ? 700 : 500, color: isSelected ? 'var(--brand)' : undefined }}>{supplier.company_name}</td>
                                             <td data-label="Phone">{supplier.phone || '—'}</td>
                                             <td data-label="Purchases" style={{ textAlign: 'right' }}>{formatCurrency(supplier.total_purchases || 0)}</td>

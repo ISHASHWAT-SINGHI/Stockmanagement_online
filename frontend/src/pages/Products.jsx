@@ -228,7 +228,6 @@ export default function Products() {
     return (
         <>
             <div className="page-header">
-                <h2 className="page-title hide-mobile">Products</h2>
                 <div className="page-actions">
                     {showArchived && archivedVisibleIds.length > 0 && (
                         <button className="btn btn-ghost btn-sm" onClick={bulkUnarchive} disabled={selectedArchivedIds.length === 0}>
@@ -316,7 +315,7 @@ export default function Products() {
                 )}
             </div>
 
-            <div className="surface" style={{ overflow: 'hidden' }}>
+            <div className="surface surface--clip">
                 {loading && products.length === 0 ? (
                     <div style={{ padding: '1.5rem' }}>
                         {[...Array(5)].map((_, i) => <div key={i} className="skeleton" style={{ height: 40, marginBottom: 6 }} />)}
@@ -361,18 +360,18 @@ export default function Products() {
                                     <td className="cell-key" data-label="Stock" style={{ textAlign: 'right' }}>{stockBadge(product.current_stock, product.min_stock_level)}</td>
                                     <td className="cell-actions" data-label="Actions" style={{ textAlign: 'right' }}>
                                         <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'flex-end' }}>
-                                            <button className="btn-icon" onClick={() => openAdjust(product)} title="Adjust Stock">
+                                            <button className="btn-icon action-info" onClick={() => openAdjust(product)} data-tip="Adjust Stock" aria-label="Adjust Stock">
                                                 <Package size={14} />
                                             </button>
-                                            <button className="btn-icon" onClick={() => openEdit(product)} title="Edit">
+                                            <button className="btn-icon action-brand" onClick={() => openEdit(product)} data-tip="Edit" aria-label="Edit">
                                                 <Pencil size={14} />
                                             </button>
                                             {product.is_archived ? (
-                                                <button className="btn-icon" onClick={() => unarchive(product.id, product.product_name)} title="Unarchive" style={{ color: 'var(--success)' }}>
+                                                <button className="btn-icon action-success" onClick={() => unarchive(product.id, product.product_name)} data-tip="Unarchive" aria-label="Unarchive">
                                                     <ArchiveRestore size={14} />
                                                 </button>
                                             ) : (
-                                                <button className="btn-icon btn-danger" onClick={() => archive(product.id, product.product_name)} title="Archive">
+                                                <button className="btn-icon action-danger" onClick={() => archive(product.id, product.product_name)} data-tip="Archive" aria-label="Archive">
                                                     <Archive size={14} />
                                                 </button>
                                             )}

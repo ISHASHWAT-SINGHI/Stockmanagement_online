@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle, Eye, Pencil, Plus, Printer, Save, ShoppingCart, Trash2 } from 'lucide-react';
 import { createSale, createSalePayment, getBusinessSettings, getCustomers, getAllProducts, getSale, getSales, updateSale } from '../api';
 import { useKeyboardShortcut } from '../hooks/useKeyboard';
 import { useToast } from '../hooks/useToast';
 import Modal from '../components/Modal';
 import ModuleTabs from '../components/ModuleTabs';
+import HistoryFilters from '../components/HistoryFilters';
+import { useHistoryFilters } from '../hooks/useHistoryFilters';
+import { usePagedList } from '../hooks/usePagedList';
+import { formatCurrency } from '../utils/format';
 
 const GST_RATES = [0, 5, 12, 18, 28];
-
-const HISTORY_PAGE_SIZE = 100;
 
 // Typing replaces the old number instead of adding digits to it.
 const selectOnFocus = (event) => event.target.select();
@@ -121,11 +123,9 @@ function getApiErrorMessage(error, fallback) {
 export default function Sales() {
     const { addToast } = useToast();
     const location = useLocation();
+    const navigate = useNavigate();
     const [products, setProducts] = useState([]);
     const [customers, setCustomers] = useState([]);
-    const [bills, setBills] = useState([]);
-    const [billsLoading, setBillsLoading] = useState(true);
-    const [hasMoreBills, setHasMoreBills] = useState(false);
     const [view, setView] = useState('new');
     const [editingBillId, setEditingBillId] = useState(null);
 
@@ -159,11 +159,17 @@ export default function Sales() {
     const itemRefs = useRef([]);
     const productInputRefs = useRef([]);
 
+    const history = useHistoryFilters();
+    const showHistoryError = useCallback((error) => addToast(getApiErrorMessage(error, 'Failed to load bill history'), 'error'), [addToast]);
+    const { rows: bills, loading: billsLoading, hasMore: hasMoreBills, loadMore: loadMoreBills, reload: reloadBills } = usePagedList(getSales, history.query, {
+        enabled: location.pathname === '/sales/history',
+        onError: showHistoryError,
+    });
+
     const load = useCallback(async () => {
-        const [productsResult, customersResult, salesResult, settingsResult] = await Promise.allSettled([
+        const [productsResult, customersResult, settingsResult] = await Promise.allSettled([
             getAllProducts(),
             getCustomers(),
-            getSales({ limit: HISTORY_PAGE_SIZE }),
             getBusinessSettings(),
         ]);
 
@@ -179,36 +185,12 @@ export default function Sales() {
             addToast(getApiErrorMessage(customersResult.reason, 'Failed to load customers'), 'error');
         }
 
-        if (salesResult.status === 'fulfilled') {
-            setBills(salesResult.value.data);
-            setHasMoreBills(salesResult.value.data.length === HISTORY_PAGE_SIZE);
-        } else {
-            addToast(getApiErrorMessage(salesResult.reason, 'Failed to load bill history'), 'error');
-        }
-
         if (settingsResult.status === 'fulfilled') {
             setSettings(settingsResult.value.data);
         } else {
             addToast(getApiErrorMessage(settingsResult.reason, 'Failed to load business settings'), 'error');
         }
-        setBillsLoading(false);
     }, [addToast]);
-
-    const loadMoreBills = async () => {
-        setBillsLoading(true);
-        try {
-            const response = await getSales({ skip: bills.length, limit: HISTORY_PAGE_SIZE });
-            setBills(prev => {
-                const known = new Set(prev.map(entry => entry.id));
-                return [...prev, ...response.data.filter(entry => !known.has(entry.id))];
-            });
-            setHasMoreBills(response.data.length === HISTORY_PAGE_SIZE);
-        } catch (error) {
-            addToast(getApiErrorMessage(error, 'Failed to load more'), 'error');
-        } finally {
-            setBillsLoading(false);
-        }
-    };
 
     useEffect(() => {
         load();
@@ -398,6 +380,16 @@ export default function Sales() {
         }
     };
 
+    // Bills opened from the dashboard arrive with the bill to show.
+    useEffect(() => {
+        const billId = location.state?.openBill;
+        if (!billId) return;
+        navigate(location.pathname, { replace: true, state: null });
+        getSale(billId)
+            .then(response => setSelectedBill(response.data))
+            .catch(showHistoryError);
+    }, [location.pathname, location.state, navigate, showHistoryError]);
+
     const resolveItemsForSave = () => {
         const resolved = items.map(item => {
             if (item.product_id || !item.product_name?.trim()) return item;
@@ -522,6 +514,7 @@ export default function Sales() {
                 'success'
             );
             resetBillForm();
+            if (location.pathname === '/sales/history') reloadBills();
             await load();
         } catch (error) {
             addToast(getApiErrorMessage(error, 'Failed to save bill'), 'error');
@@ -550,7 +543,7 @@ export default function Sales() {
             const refreshedBill = await getSale(selectedBill.id);
             setSelectedBill(refreshedBill.data);
             setFollowupPayment({ amount: '', payment_mode: 'Cash', notes: '', reference_number: '' });
-            await load();
+            reloadBills();
             addToast('Payment recorded.', 'success');
         } catch (error) {
             addToast(getApiErrorMessage(error, 'Failed to record payment'), 'error');
@@ -606,19 +599,22 @@ export default function Sales() {
             <ModuleTabs tabs={salesTabs} />
 
             {view === 'history' ? (
-                <div className="surface" style={{ overflow: 'hidden' }}>
+                <>
+                <HistoryFilters history={history} searchLabel="Search by bill number, customer or phone" showPayment />
+                <div className="surface surface--clip">
                     {billsLoading && bills.length === 0 ? (
                         <div style={{ padding: '1.2rem' }}>
                             {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
                         </div>
                     ) : bills.length === 0 ? (
-                        <div className="empty-state"><ShoppingCart size={36} /><span>No bills yet</span></div>
+                        <div className="empty-state"><ShoppingCart size={36} /><span>{history.isFiltered ? 'No bills match these filters' : 'No bills yet'}</span></div>
                     ) : (
                         <>
                         <div className="table-wrap"><table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Bill No.</th>
+                                    <th>Customer</th>
                                     <th>Date</th>
                                     <th>Qty</th>
                                     <th>Payment</th>
@@ -633,15 +629,16 @@ export default function Sales() {
                                 {bills.map(bill => (
                                     <tr key={bill.id} style={{ cursor: 'pointer' }} onClick={() => openDetails(bill.id)}>
                                         <td className="cell-title" data-label="Bill No." style={{ fontWeight: 600 }}>{bill.bill_number}</td>
+                                        <td data-label="Customer">{bill.customer?.name || 'Walk-in'}</td>
                                         <td data-label="Date" style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{formatDisplayDate(bill.bill_date)}</td>
                                         <td data-label="Qty">{bill.total_quantity ?? 0}</td>
                                         <td data-label="Payment"><span className="badge badge-muted">{bill.payment_mode || '—'}</span></td>
                                         <td data-label="Status"><span className={`badge ${bill.payment_status === 'Paid' ? 'badge-success' : bill.payment_status === 'Partial' ? 'badge-warning' : 'badge-muted'}`}>{bill.payment_status}</span></td>
-                                        <td data-label="Total" style={{ textAlign: 'right', fontWeight: 600 }}>₹{bill.grand_total?.toFixed(2)}</td>
-                                        <td data-label="Paid" style={{ textAlign: 'right', color: 'var(--success)' }}>₹{bill.paid_amount?.toFixed(2)}</td>
-                                        <td className="cell-key" data-label="Due" style={{ textAlign: 'right', color: bill.outstanding_amount > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>₹{bill.outstanding_amount?.toFixed(2)}</td>
+                                        <td data-label="Total" style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(bill.grand_total)}</td>
+                                        <td data-label="Paid" style={{ textAlign: 'right', color: 'var(--success)' }}>{formatCurrency(bill.paid_amount)}</td>
+                                        <td className="cell-key" data-label="Due" style={{ textAlign: 'right', color: bill.outstanding_amount > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>{formatCurrency(bill.outstanding_amount)}</td>
                                         <td className="cell-hide" data-label="Details" style={{ textAlign: 'right' }}>
-                                            <button className="btn-icon" title="View Details"><Eye size={14} /></button>
+                                            <button className="btn-icon action-info" data-tip="View Details" aria-label="View Details"><Eye size={14} /></button>
                                         </td>
                                     </tr>
                                 ))}
@@ -649,7 +646,7 @@ export default function Sales() {
                         </table></div>
                         {hasMoreBills && (
                             <div style={{ padding: '0.85rem', textAlign: 'center' }}>
-                                <button className="btn btn-ghost btn-sm" onClick={loadMoreBills} disabled={billsLoading}>
+                                <button className="btn btn-ghost btn-sm" onClick={() => loadMoreBills()} disabled={billsLoading}>
                                     {billsLoading ? 'Loading...' : 'Load more'}
                                 </button>
                             </div>
@@ -657,6 +654,7 @@ export default function Sales() {
                         </>
                     )}
                 </div>
+                </>
             ) : (
                 <div className="entry-layout sales-entry-layout">
                     <div className="entry-main">
@@ -821,9 +819,9 @@ export default function Sales() {
                                 <div className="summary-row"><span>Subtotal</span><span>{`₹${totals.subtotal.toFixed(2)}`}</span></div>
                                 <div className="summary-row"><span>Discount</span><span>{`-₹${totals.extraDiscountValue.toFixed(2)}`}</span></div>
                                 <div className="summary-row"><span>Tax</span><span>{`₹${totalTax.toFixed(2)}`}</span></div>
-                                <div className="summary-row summary-row--total">
+                                <div className="summary-row summary-row--total summary-total">
                                     <span>Grand Total</span>
-                                    <span style={{ color: 'var(--accent)' }}>{`₹${totals.grand.toFixed(2)}`}</span>
+                                    <strong>{formatCurrency(totals.grand)}</strong>
                                 </div>
                             </div>
                             {Math.abs(totals.grand - totals.grandExact) > 0.001 && (
