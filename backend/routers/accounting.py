@@ -14,6 +14,7 @@ from accounting import (
     CREDIT_NOTE_STATUSES,
     DAMAGE_ADJUSTMENT_TYPES,
     RETURN_STOCK_ACTIONS,
+    SETTLEMENT_TYPES,
     SUPPLIER_RETURN_SOURCES,
     SUPPLIER_RETURN_STATUSES,
     apply_credit_note_to_bill,
@@ -32,7 +33,7 @@ from accounting import (
     get_supplier_or_404,
     next_document_number,
     normalize_payment_mode,
-    normalize_settlement_type,
+    normalize_refund_mode,
     resolve_credit_note_status,
     sync_customer_ledger,
     sync_supplier_ledger,
@@ -43,6 +44,18 @@ from database import get_db
 from security import get_current_user
 
 router = APIRouter(prefix="/api/v1", tags=["accounting"], dependencies=[Depends(get_current_user)])
+
+
+def normalize_settlement_type(value: str | None) -> str:
+    normalized = " ".join((value or "").strip().split()).title()
+    aliases = {"Creditnote": "Credit Note", "Adjustoutstanding": "Adjust Outstanding", "Norefund": "No Refund"}
+    normalized = aliases.get(normalized, normalized)
+    if normalized not in SETTLEMENT_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Settlement type must be Refund, Credit Note, Adjust Outstanding, or No Refund.",
+        )
+    return normalized
 
 
 async def load_sales_return(db: AsyncSession, return_id: int) -> models.SalesReturn | None:
@@ -187,6 +200,19 @@ async def get_daily_ledger(ledger_date: date, db: AsyncSession = Depends(get_db)
             models.SupplierStockReturn.status == "Accepted",
         )
     )
+    refund_result = await db.execute(
+        select(models.SalesReturn.refund_mode, func.coalesce(func.sum(models.SalesReturn.refund_amount), 0))
+        .where(
+            func.date(models.SalesReturn.return_date) == ledger_date,
+            models.SalesReturn.settlement_type == "Refund",
+        )
+        .group_by(models.SalesReturn.refund_mode)
+    )
+    # Refunds recorded before refund modes existed have no mode; count them as Cash.
+    refunds_by_mode: dict[str, float] = {}
+    for mode, amount in refund_result.all():
+        key = mode or "Cash"
+        refunds_by_mode[key] = refunds_by_mode.get(key, 0.0) + float(amount or 0)
 
     totals = calculate_daily_ledger_totals(
         sales_by_mode=sales_by_mode,
@@ -195,6 +221,7 @@ async def get_daily_ledger(ledger_date: date, db: AsyncSession = Depends(get_db)
         sales_return_value=sales_return_result.scalar_one(),
         supplier_return_credit=stock_return_credit_result.scalar_one(),
         purchase_payments=purchase_payment_result.scalar_one(),
+        refunds_by_mode=refunds_by_mode,
     )
     return {"ledger_date": ledger_date, **totals}
 
@@ -295,10 +322,12 @@ async def create_sales_return(
     if effective_customer_id:
         await get_customer_or_404(db, effective_customer_id)
 
-    settlement_label, settlement_rule = normalize_settlement_type(payload.settlement_type)
     sale_items_by_id = {item.id: item for item in bill.sales_items}
     requested_quantity_by_sale_item: dict[int, int] = {}
     total_return_amount = 0.0
+
+    settlement_type = normalize_settlement_type(payload.settlement_type)
+    refund_mode = normalize_refund_mode(payload.refund_mode) if settlement_type == "Refund" else None
 
     try:
         db_return = models.SalesReturn(
@@ -306,7 +335,8 @@ async def create_sales_return(
             customer_id=effective_customer_id,
             return_date=combine_date_at_start(payload.return_date),
             reason=payload.reason.strip(),
-            settlement_type=settlement_label,
+            settlement_type=settlement_type,
+            refund_mode=refund_mode,
             notes=payload.notes,
             status="Completed",
         )
@@ -423,13 +453,15 @@ async def create_sales_return(
         return_financials = compute_sales_return_financials(
             total_return_amount=total_return_amount,
             current_outstanding_amount=bill.outstanding_amount,
-            settlement_type=settlement_rule,
+            settlement_type=settlement_type,
         )
 
         db_return.total_amount = return_financials["total_amount"]
         db_return.refund_amount = return_financials["refund_amount"]
         db_return.credit_note_amount = return_financials["credit_note_amount"]
 
+        # The return value reduces the bill's outstanding exactly once: through the credit
+        # note when one is created, otherwise directly (Refund). No Refund applies nothing.
         if return_financials["create_credit_note"]:
             credit_note = await create_credit_note_record(
                 db,
@@ -441,7 +473,6 @@ async def create_sales_return(
                 credit_date=payload.return_date,
             )
             db_return.credit_note_amount = credit_note.amount
-            # Creating the credit note already reduced the bill's outstanding amount.
             db_return.applied_outstanding_amount = credit_note.applied_amount
         else:
             db_return.applied_outstanding_amount = await apply_credit_note_to_bill(

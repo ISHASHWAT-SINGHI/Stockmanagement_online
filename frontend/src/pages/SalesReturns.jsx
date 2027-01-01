@@ -18,6 +18,24 @@ const salesTabs = [
     { label: 'Sales Returns', path: '/sales-returns' },
 ];
 
+// Screen options and what the API stores for each (settlement_type + refund_mode).
+const SETTLEMENT_OPTIONS = [
+    { label: 'Cash Refund', settlement_type: 'Refund', refund_mode: 'Cash' },
+    { label: 'UPI Refund', settlement_type: 'Refund', refund_mode: 'UPI' },
+    { label: 'Adjust Against Due', settlement_type: 'Adjust Outstanding', refund_mode: null },
+    { label: 'Customer Credit / Store Credit', settlement_type: 'Credit Note', refund_mode: null },
+    { label: 'No Refund', settlement_type: 'No Refund', refund_mode: null },
+];
+const DEFAULT_SETTLEMENT = 'Customer Credit / Store Credit';
+
+function getSettlementLabel(entry) {
+    const match = SETTLEMENT_OPTIONS.find(option => (
+        option.settlement_type === entry.settlement_type && option.refund_mode === (entry.refund_mode || null)
+    ));
+    if (match) return match.label;
+    return entry.refund_mode ? `${entry.refund_mode} Refund` : entry.settlement_type;
+}
+
 const BILL_RESULTS = 30;
 
 // A date such as 30/12/2026 finds that day's bills; anything else is a text search.
@@ -46,7 +64,7 @@ export default function SalesReturns() {
     const [selectedBill, setSelectedBill] = useState(null);
     const [billSearch, setBillSearch] = useState('');
     const [returnDate, setReturnDate] = useState(toInputDate());
-    const [settlementType, setSettlementType] = useState('Customer Credit / Store Credit');
+    const [settlementType, setSettlementType] = useState(DEFAULT_SETTLEMENT);
     const [reason, setReason] = useState('');
     const [notes, setNotes] = useState('');
     const [itemForms, setItemForms] = useState({});
@@ -180,6 +198,8 @@ export default function SalesReturns() {
             return;
         }
 
+        const settlement = SETTLEMENT_OPTIONS.find((option) => option.label === settlementType);
+
         setSaving(true);
         try {
             await createSalesReturn({
@@ -187,7 +207,8 @@ export default function SalesReturns() {
                 customer_id: selectedBill.customer_id || null,
                 return_date: returnDate,
                 reason: reason.trim(),
-                settlement_type: settlementType,
+                settlement_type: settlement.settlement_type,
+                refund_mode: settlement.refund_mode,
                 notes: notes.trim() || null,
                 items,
             });
@@ -196,7 +217,7 @@ export default function SalesReturns() {
             setSelectedBill(null);
             setBillSearch('');
             setReturnDate(toInputDate());
-            setSettlementType('Customer Credit / Store Credit');
+            setSettlementType(DEFAULT_SETTLEMENT);
             setReason('');
             setNotes('');
             setItemForms({});
@@ -334,11 +355,9 @@ export default function SalesReturns() {
                                 <div className="form-group">
                                     <label className="form-label">Settlement</label>
                                     <select value={settlementType} onChange={(event) => setSettlementType(event.target.value)}>
-                                        <option value="Cash Refund">Cash Refund</option>
-                                        <option value="UPI Refund">UPI Refund</option>
-                                        <option value="Adjust Against Due">Adjust Against Due</option>
-                                        <option value="Customer Credit / Store Credit">Customer Credit / Store Credit</option>
-                                        <option value="No Refund">No Refund</option>
+                                        {SETTLEMENT_OPTIONS.map((option) => (
+                                            <option key={option.label} value={option.label}>{option.label}</option>
+                                        ))}
                                     </select>
                                 </div>
                                 <div className="form-group">
@@ -391,7 +410,7 @@ export default function SalesReturns() {
                                     <td className="cell-title" data-label="Return No." style={{ fontWeight: 600 }}>{entry.return_number || `SR-${entry.id}`}</td>
                                     <td data-label="Date">{new Date(entry.return_date).toLocaleDateString('en-IN')}</td>
                                     <td data-label="Bill">{entry.bill_id ? `Bill #${entry.bill_id}` : '—'}</td>
-                                    <td data-label="Settlement">{entry.settlement_type}</td>
+                                    <td data-label="Settlement">{getSettlementLabel(entry)}</td>
                                     <td data-label="Status">{entry.status}</td>
                                     <td className="cell-key" data-label="Amount" style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(entry.total_amount)}</td>
                                 </tr>

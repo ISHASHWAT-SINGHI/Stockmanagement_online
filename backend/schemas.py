@@ -81,12 +81,13 @@ class ProductBase(BaseModel):
     product_name: str
     packing_type: str = "Unit"
     units_per_pack: int = 1
-    current_stock: int = 0
     category: Optional[str] = None
     tax_rate: Optional[float] = None
     min_stock_level: Optional[int] = None
 
 class ProductCreate(ProductBase):
+    # Stock is deliberately not accepted here: it only changes through purchases, sales,
+    # returns and adjustments so batches and the stock ledger stay consistent.
     pass
 
 class ProductUpdate(BaseModel):
@@ -101,6 +102,7 @@ class ProductUpdate(BaseModel):
 
 class ProductResponse(ProductBase):
     id: int
+    current_stock: int = 0
     non_sellable_stock: int = 0
     is_archived: bool
     class Config:
@@ -502,6 +504,7 @@ class SalesReturnCreate(BaseModel):
     return_date: Optional[date] = None
     reason: str
     settlement_type: str = "Credit Note"
+    refund_mode: Optional[str] = None  # Cash / UPI / Card, used when settlement_type is "Refund"
     notes: Optional[str] = None
     items: List[SalesReturnItemCreate]
 
@@ -514,6 +517,7 @@ class SalesReturnResponse(BaseModel):
     return_date: datetime
     reason: str
     settlement_type: str
+    refund_mode: Optional[str] = None
     total_amount: float = 0
     applied_outstanding_amount: float = 0
     refund_amount: float
@@ -583,6 +587,10 @@ class DailyLedgerResponse(BaseModel):
     stock_return_credit: float
     total_collection: float
     total_outstanding: float
+    cash_refunds: float = 0
+    upi_refunds: float = 0
+    card_refunds: float = 0
+    total_refunds: float = 0
 
 
 SalesBillDetailResponse.model_rebuild()

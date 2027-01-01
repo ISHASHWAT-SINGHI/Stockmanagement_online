@@ -12,22 +12,13 @@ from sqlalchemy.future import select
 import models
 
 PAYMENT_MODES = {"Cash", "UPI", "Card", "Credit"}
+REFUND_MODES = {"Cash", "UPI", "Card"}
+SETTLEMENT_TYPES = {"Refund", "Credit Note", "Adjust Outstanding", "No Refund"}
 DAMAGE_ADJUSTMENT_TYPES = {"DAMAGE", "EXPIRY", "BROKEN", "LEAKED", "NON_SELLABLE"}
 RETURN_STOCK_ACTIONS = {"SELLABLE", "DAMAGED", "NON_SELLABLE"}
 SUPPLIER_RETURN_STATUSES = {"Pending", "Sent", "Accepted", "Rejected"}
 SUPPLIER_RETURN_SOURCES = {"SELLABLE", "NON_SELLABLE"}
 CREDIT_NOTE_STATUSES = {"Open", "Partially Applied", "Applied", "Cancelled"}
-# Accepted settlement (lowercase) -> (label to store, accounting rule to apply).
-SALES_RETURN_SETTLEMENTS = {
-    "cash refund": ("Cash Refund", "Refund"),
-    "upi refund": ("UPI Refund", "Refund"),
-    "refund": ("Refund", "Refund"),
-    "adjust against due": ("Adjust Against Due", "Adjust Outstanding"),
-    "adjust outstanding": ("Adjust Outstanding", "Adjust Outstanding"),
-    "customer credit / store credit": ("Customer Credit / Store Credit", "Credit Note"),
-    "credit note": ("Credit Note", "Credit Note"),
-    "no refund": ("No Refund", "No Refund"),
-}
 
 
 @dataclass(slots=True)
@@ -56,6 +47,14 @@ def normalize_payment_mode(mode: str | None) -> str | None:
         normalized = "UPI"
     if normalized not in PAYMENT_MODES:
         raise HTTPException(status_code=400, detail="Payment mode must be Cash, UPI, Card, or Credit.")
+    return normalized
+
+
+def normalize_refund_mode(mode: str | None) -> str:
+    """Refund settlements pay out in Cash, UPI or Card; Cash when not given."""
+    normalized = normalize_payment_mode(mode) or "Cash"
+    if normalized not in REFUND_MODES:
+        raise HTTPException(status_code=400, detail="Refund mode must be Cash, UPI, or Card.")
     return normalized
 
 
@@ -175,8 +174,14 @@ def calculate_daily_ledger_totals(
     sales_return_value: float,
     supplier_return_credit: float,
     purchase_payments: float = 0.0,
+    refunds_by_mode: dict[str, float] | None = None,
 ) -> dict[str, float]:
+    refunds = {mode: clamp_money((refunds_by_mode or {}).get(mode)) for mode in ("Cash", "UPI", "Card")}
     return {
+        "cash_refunds": refunds["Cash"],
+        "upi_refunds": refunds["UPI"],
+        "card_refunds": refunds["Card"],
+        "total_refunds": round(sum(refunds.values()), 2),
         "cash_sales": clamp_money(sales_by_mode.get("Cash")),
         "upi_sales": clamp_money(sales_by_mode.get("UPI")),
         "card_sales": clamp_money(sales_by_mode.get("Card")),
@@ -198,7 +203,10 @@ def compute_sales_return_financials(
     outstanding = clamp_money(current_outstanding_amount)
     applied_outstanding = min(total_amount, outstanding)
 
+    remaining = round(max(total_amount - applied_outstanding, 0.0), 2)
+
     if settlement_type == "No Refund":
+        # Goods come back, but the customer receives nothing and the bill is left as it is.
         return {
             "total_amount": total_amount,
             "applied_outstanding_amount": 0.0,
@@ -206,8 +214,6 @@ def compute_sales_return_financials(
             "credit_note_amount": 0.0,
             "create_credit_note": False,
         }
-
-    remaining = round(max(total_amount - applied_outstanding, 0.0), 2)
 
     if settlement_type == "Refund":
         return {
@@ -324,18 +330,6 @@ def apply_supplier_stock_return(
     if qty > available:
         raise HTTPException(status_code=400, detail=f"Only {available} sellable unit(s) are available in this batch.")
     return available - qty, non_sellable, stock - qty, product_non_sellable
-
-
-def normalize_settlement_type(value: str | None) -> tuple[str, str]:
-    """Return (label to store, accounting rule to apply) for a sales return settlement."""
-    label = " ".join((value or "").split())
-    settlement = SALES_RETURN_SETTLEMENTS.get(label.lower())
-    if not settlement:
-        raise HTTPException(
-            status_code=400,
-            detail="Settlement must be Cash Refund, UPI Refund, Adjust Against Due, Customer Credit / Store Credit, or No Refund.",
-        )
-    return settlement
 
 
 async def ensure_customer_ledger(db: AsyncSession, customer_id: int) -> models.CustomerLedger:
