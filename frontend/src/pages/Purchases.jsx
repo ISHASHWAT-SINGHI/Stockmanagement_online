@@ -398,6 +398,18 @@ export default function Purchases() {
         }
     };
 
+    // Alt+Enter saves. Captured early so Enter in a field doesn't also add a row or pick a product.
+    useEffect(() => {
+        const handleShortcut = (event) => {
+            if (!event.altKey || event.key !== 'Enter' || view !== 'new') return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) saveInvoice();
+        };
+        window.addEventListener('keydown', handleShortcut, true);
+        return () => window.removeEventListener('keydown', handleShortcut, true);
+    });
+
     const supplierNames = new Map(suppliers.map(supplier => [supplier.id, supplier.company_name]));
     const getSupplierName = (id) => supplierNames.get(id) || `Supplier #${id}`;
 

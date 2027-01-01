@@ -511,6 +511,7 @@
 
   .mobile-nav,
   .mobile-save-bar,
+  .print-only,
   .btn.add-item-mobile {
     display: none;
   }
@@ -2507,6 +2508,34 @@
 
   .no-print {
     display: none !important;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  /* Ink-friendly colours whichever theme is on screen */
+  .ledger-report {
+    --panel-bg: white;
+    --line-subtle: #bbb;
+    --text-strong: black;
+    --text-primary: black;
+    --text-secondary: #333;
+    --text-muted: #444;
+    --ledger: black;
+    --success: black;
+    --warning: black;
+    --danger: black;
+  }
+
+  .ledger-report .stat-grid,
+  .ledger-report .card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ledger-report .surface {
+    box-shadow: none;
+    break-inside: avoid;
   }
 
   @page {
