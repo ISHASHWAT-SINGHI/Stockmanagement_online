@@ -4,10 +4,10 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from html import escape
 from pathlib import Path
-from typing import Iterable, List
+from typing import Iterable, List, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import exists
+from sqlalchemy import exists, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
@@ -406,14 +406,45 @@ async def load_bill_for_edit(db: AsyncSession, bill_id: int, *, refresh: bool = 
 
 
 @router.get("/sales", response_model=List[schemas.SalesBillResponse])
-async def get_sales(skip: int = 0, limit: int = 100, db: AsyncSession = Depends(get_db)):
+async def get_sales(
+    skip: int = 0,
+    limit: int = 100,
+    search: str | None = None,
+    payment: Literal["paid", "unpaid"] | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    conditions = [models.SalesBill.is_deleted == False]
+    if search and search.strip():
+        term = search.strip()
+        conditions.append(
+            or_(
+                models.SalesBill.bill_number.icontains(term, autoescape=True),
+                models.SalesBill.customer.has(
+                    or_(
+                        models.Customer.name.icontains(term, autoescape=True),
+                        models.Customer.phone.icontains(term, autoescape=True),
+                    )
+                ),
+            )
+        )
+    if payment == "paid":
+        conditions.append(models.SalesBill.outstanding_amount <= 0)
+    elif payment == "unpaid":
+        conditions.append(models.SalesBill.outstanding_amount > 0)
+    if date_from:
+        conditions.append(models.SalesBill.bill_date >= datetime.combine(date_from, time.min))
+    if date_to:
+        conditions.append(models.SalesBill.bill_date <= datetime.combine(date_to, time.max))
+
     result = await db.execute(
         select(models.SalesBill)
         .options(
             selectinload(models.SalesBill.sales_items),
             selectinload(models.SalesBill.customer),
         )
-        .where(models.SalesBill.is_deleted == False)
+        .where(*conditions)
         .order_by(models.SalesBill.bill_date.desc(), models.SalesBill.id.desc())
         .offset(skip)
         .limit(limit)

@@ -1,9 +1,10 @@
 """routers/purchases.py - Purchase invoice endpoints."""
 import logging
+from datetime import date
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -107,11 +108,32 @@ async def find_existing_purchase_invoice(
 
 
 @router.get("/purchase-invoices", response_model=List[schemas.PurchaseInvoiceResponse])
-async def get_purchase_invoices(skip: int = 0, limit: int = 100, db: AsyncSession = Depends(get_db)):
+async def get_purchase_invoices(
+    skip: int = 0,
+    limit: int = 100,
+    search: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    conditions = [models.PurchaseInvoice.is_deleted == False]
+    if search and search.strip():
+        term = search.strip()
+        conditions.append(
+            or_(
+                models.PurchaseInvoice.invoice_number.icontains(term, autoescape=True),
+                models.PurchaseInvoice.supplier.has(models.Supplier.company_name.icontains(term, autoescape=True)),
+            )
+        )
+    if date_from:
+        conditions.append(models.PurchaseInvoice.invoice_date >= date_from)
+    if date_to:
+        conditions.append(models.PurchaseInvoice.invoice_date <= date_to)
+
     result = await db.execute(
         select(models.PurchaseInvoice)
         .options(selectinload(models.PurchaseInvoice.purchase_items))
-        .where(models.PurchaseInvoice.is_deleted == False)
+        .where(*conditions)
         .order_by(models.PurchaseInvoice.invoice_date.desc(), models.PurchaseInvoice.id.desc())
         .offset(skip)
         .limit(limit)
