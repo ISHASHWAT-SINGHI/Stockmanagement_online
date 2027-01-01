@@ -14,18 +14,23 @@ router = APIRouter(prefix="/api/v1/reports", tags=["reports"], dependencies=[Dep
 @router.get("/summary")
 async def dashboard_summary(db: AsyncSession = Depends(get_db)):
     """Quick stats for the dashboard."""
-    products = await db.execute(select(func.count(models.Product.id)).where(models.Product.is_deleted == False))
-    customers = await db.execute(select(func.count(models.Customer.id)).where(models.Customer.is_deleted == False))
-    sales = await db.execute(select(func.count(models.SalesBill.id)).where(models.SalesBill.is_deleted == False))
-    purchases = await db.execute(select(func.count(models.PurchaseInvoice.id)).where(models.PurchaseInvoice.is_deleted == False))
-    revenue = await db.execute(
-        select(func.coalesce(func.sum(models.SalesBill.grand_total), 0))
-        .where(models.SalesBill.is_deleted == False)
-    )
-    return {
-        "products": products.scalar(),
-        "customers": customers.scalar(),
-        "sales": sales.scalar(),
-        "purchases": purchases.scalar(),
-        "total_revenue": revenue.scalar(),
-    }
+
+    def count_active(model, *conditions):
+        return select(func.count(model.id)).where(model.is_deleted == False, *conditions).scalar_subquery()
+
+    row = (
+        await db.execute(
+            select(
+                count_active(models.Product, models.Product.is_archived == False).label("products"),
+                count_active(models.Customer).label("customers"),
+                count_active(models.Supplier).label("suppliers"),
+                count_active(models.SalesBill).label("sales"),
+                count_active(models.PurchaseInvoice).label("purchases"),
+                select(func.coalesce(func.sum(models.SalesBill.grand_total), 0))
+                .where(models.SalesBill.is_deleted == False)
+                .scalar_subquery()
+                .label("total_revenue"),
+            )
+        )
+    ).one()
+    return dict(row._mapping)

@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Package, Users, Truck, ShoppingCart, AlertTriangle, TrendingUp } from 'lucide-react';
-import { getProducts, getSuppliers, getCustomers, getSales } from '../api';
+import { getDashboardSummary, getProducts, getSales } from '../api';
 import { useKeyboardShortcut } from '../hooks/useKeyboard';
 
 function StatCard({ title, value, icon: Icon, color, onClick, shortcut }) {
@@ -33,7 +33,7 @@ function StatCard({ title, value, icon: Icon, color, onClick, shortcut }) {
 
 export default function Dashboard() {
     const navigate = useNavigate();
-    const [stats, setStats] = useState({ products: null, suppliers: null, customers: null, sales: null });
+    const [stats, setStats] = useState({ products: null, purchases: null, customers: null, sales: null });
     const [lowStock, setLowStock] = useState([]);
     const [recentSales, setRecentSales] = useState([]);
 
@@ -41,19 +41,14 @@ export default function Dashboard() {
 
     const load = useCallback(async () => {
         try {
-            const [pRes, sRes, cRes, salRes] = await Promise.all([
-                getProducts(), getSuppliers(), getCustomers(), getSales()
+            const [summaryRes, lowestStockRes, salesRes] = await Promise.all([
+                getDashboardSummary(),
+                getProducts(false, { sort_by: 'stock_asc', limit: 8 }),
+                getSales({ limit: 5 }),
             ]);
-            const products = pRes.data;
-            const sales = salRes.data;
-            setStats({
-                products: products.length,
-                suppliers: sRes.data.length,
-                customers: cRes.data.length,
-                sales: sales.length,
-            });
-            setLowStock(products.filter(p => p.current_stock <= 5).slice(0, 8));
-            setRecentSales([...sales].reverse().slice(0, 5));
+            setStats(summaryRes.data);
+            setLowStock(lowestStockRes.data.filter(p => p.current_stock <= 5));
+            setRecentSales(salesRes.data);
         } catch (e) {
             console.error(e);
         }
@@ -67,7 +62,7 @@ export default function Dashboard() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
                 <StatCard title="Products" value={stats.products} icon={Package} color="#6366f1" onClick={() => navigate('/products')} shortcut="2" />
                 <StatCard title="Sales" value={stats.sales} icon={ShoppingCart} color="#10b981" onClick={() => navigate('/sales')} shortcut="3" />
-                <StatCard title="Purchases" value={stats.suppliers} icon={Truck} color="#f59e0b" onClick={() => navigate('/purchases')} shortcut="4" />
+                <StatCard title="Purchases" value={stats.purchases} icon={Truck} color="#f59e0b" onClick={() => navigate('/purchases')} shortcut="4" />
                 <StatCard title="Customers" value={stats.customers} icon={Users} color="#3b82f6" onClick={() => navigate('/contacts')} shortcut="5" />
             </div>
 

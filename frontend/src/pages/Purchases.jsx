@@ -1,11 +1,13 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Plus, Trash2, Truck, Save, ClipboardList, Eye } from 'lucide-react';
-import { getProducts, getSuppliers, getPurchaseInvoices, createPurchaseInvoice, getPurchaseInvoice } from '../api';
+import { getAllProducts, getSuppliers, getPurchaseInvoices, createPurchaseInvoice, getPurchaseInvoice } from '../api';
 import { useKeyboardShortcut } from '../hooks/useKeyboard';
 import { useToast } from '../hooks/useToast';
 import Modal from '../components/Modal';
 import ModuleTabs from '../components/ModuleTabs';
+
+const HISTORY_PAGE_SIZE = 100;
 
 function emptyItem() {
     return { product_id: '', product_name: '', quantity: 1, unit_price: 0, gst_percent: 12, line_total: 0 };
@@ -101,6 +103,8 @@ export default function Purchases() {
     const [products, setProducts] = useState([]);
     const [suppliers, setSuppliers] = useState([]);
     const [invoices, setInvoices] = useState([]);
+    const [invoicesLoading, setInvoicesLoading] = useState(true);
+    const [hasMoreInvoices, setHasMoreInvoices] = useState(false);
     const [view, setView] = useState('new');
     const [supplierId, setSupplierId] = useState('');
     const [supplierSearch, setSupplierSearch] = useState('');
@@ -128,9 +132,9 @@ export default function Purchases() {
 
     const load = useCallback(async () => {
         const [productsResult, suppliersResult, invoicesResult] = await Promise.allSettled([
-            getProducts(),
+            getAllProducts(),
             getSuppliers(),
-            getPurchaseInvoices(),
+            getPurchaseInvoices({ limit: HISTORY_PAGE_SIZE }),
         ]);
 
         if (productsResult.status === 'fulfilled') {
@@ -146,11 +150,29 @@ export default function Purchases() {
         }
 
         if (invoicesResult.status === 'fulfilled') {
-            setInvoices([...invoicesResult.value.data].reverse());
+            setInvoices(invoicesResult.value.data);
+            setHasMoreInvoices(invoicesResult.value.data.length === HISTORY_PAGE_SIZE);
         } else {
             addToast(getApiErrorMessage(invoicesResult.reason, 'Failed to load purchase history'), 'error');
         }
+        setInvoicesLoading(false);
     }, [addToast]);
+
+    const loadMoreInvoices = async () => {
+        setInvoicesLoading(true);
+        try {
+            const response = await getPurchaseInvoices({ skip: invoices.length, limit: HISTORY_PAGE_SIZE });
+            setInvoices(prev => {
+                const known = new Set(prev.map(entry => entry.id));
+                return [...prev, ...response.data.filter(entry => !known.has(entry.id))];
+            });
+            setHasMoreInvoices(response.data.length === HISTORY_PAGE_SIZE);
+        } catch (error) {
+            addToast(getApiErrorMessage(error, 'Failed to load more'), 'error');
+        } finally {
+            setInvoicesLoading(false);
+        }
+    };
 
     useEffect(() => { load(); }, [load]);
     useEffect(() => {
@@ -379,9 +401,14 @@ export default function Purchases() {
 
             {view === 'history' ? (
                 <div className="surface" style={{ overflow: 'hidden' }}>
-                    {invoices.length === 0 ? (
+                    {invoicesLoading && invoices.length === 0 ? (
+                        <div style={{ padding: '1.2rem' }}>
+                            {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
+                        </div>
+                    ) : invoices.length === 0 ? (
                         <div className="empty-state"><Truck size={36} /><span>No invoices yet</span></div>
                     ) : (
+                        <>
                         <table className="data-table">
                             <thead><tr><th>Invoice No.</th><th>Date</th><th>Supplier ID</th><th style={{ textAlign: 'right' }}>Total</th><th style={{ textAlign: 'right' }}>Details</th></tr></thead>
                             <tbody>
@@ -398,6 +425,14 @@ export default function Purchases() {
                                 ))}
                             </tbody>
                         </table>
+                        {hasMoreInvoices && (
+                            <div style={{ padding: '0.85rem', textAlign: 'center' }}>
+                                <button className="btn btn-ghost btn-sm" onClick={loadMoreInvoices} disabled={invoicesLoading}>
+                                    {invoicesLoading ? 'Loading...' : 'Load more'}
+                                </button>
+                            </div>
+                        )}
+                        </>
                     )}
                 </div>
             ) : (

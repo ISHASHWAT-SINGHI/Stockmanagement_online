@@ -108,7 +108,7 @@ class Product(TimestampMixin, SoftDeleteMixin, Base):
 class Barcode(Base):
     __tablename__ = "barcodes"
     barcode = Column(String, primary_key=True)
-    product_id = Column(Integer, ForeignKey("products.id"))
+    product_id = Column(Integer, ForeignKey("products.id"), index=True)
 
     product = relationship("Product", back_populates="barcodes")
 
@@ -133,10 +133,10 @@ class Customer(TimestampMixin, SoftDeleteMixin, Base):
 class PurchaseInvoice(TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "purchase_invoices"
     id = Column(Integer, primary_key=True, index=True)
-    supplier_id = Column(Integer, ForeignKey("suppliers.id"))
+    supplier_id = Column(Integer, ForeignKey("suppliers.id"), index=True)
     invoice_number = Column(String)
     client_request_id = Column(String, unique=True, index=True)
-    invoice_date = Column(Date)
+    invoice_date = Column(Date, index=True)
     total_amount = Column(Float)
 
     supplier = relationship("Supplier", back_populates="purchase_invoices")
@@ -152,8 +152,8 @@ class PurchaseInvoice(TimestampMixin, SoftDeleteMixin, Base):
 class PurchaseItem(Base):
     __tablename__ = "purchase_items"
     id = Column(Integer, primary_key=True, index=True)
-    invoice_id = Column(Integer, ForeignKey("purchase_invoices.id"))
-    product_id = Column(Integer, ForeignKey("products.id"))
+    invoice_id = Column(Integer, ForeignKey("purchase_invoices.id"), index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), index=True)
     quantity = Column(Integer)
     unit_price = Column(Float)
     gst_percent = Column(Float)
@@ -168,8 +168,8 @@ class PurchaseItem(Base):
 class StockBatch(Base):
     __tablename__ = "stock_batches"
     id = Column(Integer, primary_key=True, index=True)
-    product_id = Column(Integer, ForeignKey("products.id"))
-    purchase_invoice_id = Column(Integer, ForeignKey("purchase_invoices.id"))
+    product_id = Column(Integer, ForeignKey("products.id"), index=True)
+    purchase_invoice_id = Column(Integer, ForeignKey("purchase_invoices.id"), index=True)
     batch_number = Column(String)
     purchase_price = Column(Float)
     gst_percentage = Column(Float)
@@ -189,9 +189,9 @@ class StockBatch(Base):
 class SalesBill(TimestampMixin, SoftDeleteMixin, Base):
     __tablename__ = "sales_bills"
     id = Column(Integer, primary_key=True, index=True)
-    customer_id = Column(Integer, ForeignKey("customers.id"))
+    customer_id = Column(Integer, ForeignKey("customers.id"), index=True)
     bill_number = Column(String, unique=True)
-    bill_date = Column(DateTime, default=datetime.datetime.utcnow)
+    bill_date = Column(DateTime, default=datetime.datetime.utcnow, index=True)
     subtotal = Column(Float)
     discount_amount = Column(Float, default=0)
     taxable_amount = Column(Float)
@@ -228,8 +228,8 @@ class SalesBill(TimestampMixin, SoftDeleteMixin, Base):
 class SaleItem(Base):
     __tablename__ = "sales_items"
     id = Column(Integer, primary_key=True, index=True)
-    bill_id = Column(Integer, ForeignKey("sales_bills.id"))
-    product_id = Column(Integer, ForeignKey("products.id"))
+    bill_id = Column(Integer, ForeignKey("sales_bills.id"), index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), index=True)
     stock_batch_id = Column(Integer, ForeignKey("stock_batches.id"))
     quantity = Column(Integer)
     selling_price = Column(Float)
@@ -266,7 +266,7 @@ class StockLedger(Base):
     """Append-only. Never update existing rows — only insert."""
     __tablename__ = "stock_ledger"
     id = Column(Integer, primary_key=True, index=True)
-    product_id = Column(Integer, ForeignKey("products.id"))
+    product_id = Column(Integer, ForeignKey("products.id"), index=True)
     transaction_type = Column(String)  # PURCHASE, SALE, ADJUSTMENT, CREDIT_NOTE
     quantity = Column(Integer)
     transaction_date = Column(DateTime, default=datetime.datetime.utcnow)
@@ -297,11 +297,11 @@ class StockAdjustment(TimestampMixin, Base):
 class PaymentTransaction(Base):
     __tablename__ = "payment_transactions"
     id = Column(Integer, primary_key=True, index=True)
-    bill_id = Column(Integer, ForeignKey("sales_bills.id"))
-    customer_id = Column(Integer, ForeignKey("customers.id"))
+    bill_id = Column(Integer, ForeignKey("sales_bills.id"), index=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), index=True)
     amount = Column(Float, nullable=False)
     payment_mode = Column(String, nullable=False)
-    payment_date = Column(DateTime, default=datetime.datetime.utcnow)
+    payment_date = Column(DateTime, default=datetime.datetime.utcnow, index=True)
     notes = Column(Text)
     reference_number = Column(String)
     is_initial_payment = Column(Boolean, default=False, nullable=False)
@@ -339,9 +339,9 @@ class CreditNote(TimestampMixin, Base):
     __tablename__ = "credit_notes"
     id = Column(Integer, primary_key=True, index=True)
     note_number = Column(String, unique=True, index=True)
-    bill_id = Column(Integer, ForeignKey("sales_bills.id"))
-    customer_id = Column(Integer, ForeignKey("customers.id"))
-    sales_return_id = Column(Integer, ForeignKey("sales_returns.id"))
+    bill_id = Column(Integer, ForeignKey("sales_bills.id"), index=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), index=True)
+    sales_return_id = Column(Integer, ForeignKey("sales_returns.id"), index=True)
     amount = Column(Float, nullable=False)
     applied_amount = Column(Float, default=0)
     reason = Column(Text, nullable=False)
@@ -357,8 +357,8 @@ class SalesReturn(TimestampMixin, Base):
     __tablename__ = "sales_returns"
     id = Column(Integer, primary_key=True, index=True)
     return_number = Column(String, unique=True, index=True)
-    bill_id = Column(Integer, ForeignKey("sales_bills.id"), nullable=False)
-    customer_id = Column(Integer, ForeignKey("customers.id"))
+    bill_id = Column(Integer, ForeignKey("sales_bills.id"), nullable=False, index=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), index=True)
     return_date = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
     reason = Column(Text, nullable=False)
     settlement_type = Column(String, nullable=False, default="Credit Note")
@@ -378,8 +378,8 @@ class SalesReturn(TimestampMixin, Base):
 class SalesReturnItem(Base):
     __tablename__ = "sales_return_items"
     id = Column(Integer, primary_key=True, index=True)
-    sales_return_id = Column(Integer, ForeignKey("sales_returns.id"), nullable=False)
-    sale_item_id = Column(Integer, ForeignKey("sales_items.id"), nullable=False)
+    sales_return_id = Column(Integer, ForeignKey("sales_returns.id"), nullable=False, index=True)
+    sale_item_id = Column(Integer, ForeignKey("sales_items.id"), nullable=False, index=True)
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
     quantity = Column(Integer, nullable=False)
     amount = Column(Float, default=0)
@@ -408,7 +408,7 @@ class SupplierStockReturn(TimestampMixin, Base):
     __tablename__ = "supplier_stock_returns"
     id = Column(Integer, primary_key=True, index=True)
     return_number = Column(String, unique=True, index=True)
-    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False)
+    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False, index=True)
     return_date = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
     reason = Column(Text, nullable=False)
     status = Column(String, default="Pending", nullable=False)
@@ -422,7 +422,7 @@ class SupplierStockReturn(TimestampMixin, Base):
 class SupplierStockReturnItem(Base):
     __tablename__ = "supplier_stock_return_items"
     id = Column(Integer, primary_key=True, index=True)
-    supplier_stock_return_id = Column(Integer, ForeignKey("supplier_stock_returns.id"), nullable=False)
+    supplier_stock_return_id = Column(Integer, ForeignKey("supplier_stock_returns.id"), nullable=False, index=True)
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
     stock_batch_id = Column(Integer, ForeignKey("stock_batches.id"))
     quantity = Column(Integer, nullable=False)
@@ -440,7 +440,7 @@ class SupplierStockReturnItem(Base):
 class SupplierPaymentTransaction(Base):
     __tablename__ = "supplier_payment_transactions"
     id = Column(Integer, primary_key=True, index=True)
-    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False)
+    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False, index=True)
     amount = Column(Float, nullable=False)
     payment_mode = Column(String, nullable=False)
     payment_date = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)

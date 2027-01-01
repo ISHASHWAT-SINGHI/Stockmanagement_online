@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { CheckCircle, Eye, Pencil, Plus, Printer, Save, ShoppingCart, Trash2 } from 'lucide-react';
-import { createSale, createSalePayment, getBusinessSettings, getCustomers, getProducts, getSale, getSales, updateSale } from '../api';
+import { createSale, createSalePayment, getBusinessSettings, getCustomers, getAllProducts, getSale, getSales, updateSale } from '../api';
 import { useKeyboardShortcut } from '../hooks/useKeyboard';
 import { useToast } from '../hooks/useToast';
 import Modal from '../components/Modal';
 import ModuleTabs from '../components/ModuleTabs';
 
 const GST_RATES = [0, 5, 12, 18, 28];
+
+const HISTORY_PAGE_SIZE = 100;
 
 function emptyItem() {
     return {
@@ -119,6 +121,8 @@ export default function Sales() {
     const [products, setProducts] = useState([]);
     const [customers, setCustomers] = useState([]);
     const [bills, setBills] = useState([]);
+    const [billsLoading, setBillsLoading] = useState(true);
+    const [hasMoreBills, setHasMoreBills] = useState(false);
     const [view, setView] = useState('new');
     const [editingBillId, setEditingBillId] = useState(null);
 
@@ -153,9 +157,9 @@ export default function Sales() {
 
     const load = useCallback(async () => {
         const [productsResult, customersResult, salesResult, settingsResult] = await Promise.allSettled([
-            getProducts(),
+            getAllProducts(),
             getCustomers(),
-            getSales(),
+            getSales({ limit: HISTORY_PAGE_SIZE }),
             getBusinessSettings(),
         ]);
 
@@ -173,6 +177,7 @@ export default function Sales() {
 
         if (salesResult.status === 'fulfilled') {
             setBills(salesResult.value.data);
+            setHasMoreBills(salesResult.value.data.length === HISTORY_PAGE_SIZE);
         } else {
             addToast(getApiErrorMessage(salesResult.reason, 'Failed to load bill history'), 'error');
         }
@@ -182,7 +187,24 @@ export default function Sales() {
         } else {
             addToast(getApiErrorMessage(settingsResult.reason, 'Failed to load business settings'), 'error');
         }
+        setBillsLoading(false);
     }, [addToast]);
+
+    const loadMoreBills = async () => {
+        setBillsLoading(true);
+        try {
+            const response = await getSales({ skip: bills.length, limit: HISTORY_PAGE_SIZE });
+            setBills(prev => {
+                const known = new Set(prev.map(entry => entry.id));
+                return [...prev, ...response.data.filter(entry => !known.has(entry.id))];
+            });
+            setHasMoreBills(response.data.length === HISTORY_PAGE_SIZE);
+        } catch (error) {
+            addToast(getApiErrorMessage(error, 'Failed to load more'), 'error');
+        } finally {
+            setBillsLoading(false);
+        }
+    };
 
     useEffect(() => {
         load();
@@ -497,12 +519,13 @@ export default function Sales() {
     };
 
     const saveAdditionalPayment = async () => {
-        if (!selectedBill) return;
+        if (!selectedBill || saving) return;
         if (!followupPayment.amount || Number(followupPayment.amount) <= 0) {
             addToast('Enter a valid payment amount.', 'error');
             return;
         }
 
+        setSaving(true);
         try {
             await createSalePayment(selectedBill.id, {
                 bill_id: selectedBill.id,
@@ -519,6 +542,8 @@ export default function Sales() {
             addToast('Payment recorded.', 'success');
         } catch (error) {
             addToast(getApiErrorMessage(error, 'Failed to record payment'), 'error');
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -570,9 +595,14 @@ export default function Sales() {
 
             {view === 'history' ? (
                 <div className="surface" style={{ overflow: 'hidden' }}>
-                    {bills.length === 0 ? (
+                    {billsLoading && bills.length === 0 ? (
+                        <div style={{ padding: '1.2rem' }}>
+                            {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
+                        </div>
+                    ) : bills.length === 0 ? (
                         <div className="empty-state"><ShoppingCart size={36} /><span>No bills yet</span></div>
                     ) : (
+                        <>
                         <table className="data-table">
                             <thead>
                                 <tr>
@@ -605,6 +635,14 @@ export default function Sales() {
                                 ))}
                             </tbody>
                         </table>
+                        {hasMoreBills && (
+                            <div style={{ padding: '0.85rem', textAlign: 'center' }}>
+                                <button className="btn btn-ghost btn-sm" onClick={loadMoreBills} disabled={billsLoading}>
+                                    {billsLoading ? 'Loading...' : 'Load more'}
+                                </button>
+                            </div>
+                        )}
+                        </>
                     )}
                 </div>
             ) : (
@@ -758,66 +796,6 @@ export default function Sales() {
                                 ))}
                             </div>
                         </div>
-                        <div style={{ marginTop: '1.25rem', display: 'grid', gap: '1rem' }}>
-                            <div>
-                                <p style={{ fontWeight: 600, marginBottom: '0.55rem' }}>Payment History</p>
-                                {!selectedBill?.payment_transactions?.length ? (
-                                    <div className="empty-state" style={{ minHeight: 120 }}><CheckCircle size={28} /><span>No payment history recorded</span></div>
-                                ) : (
-                                    <table className="data-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Date</th>
-                                                <th>Mode</th>
-                                                <th>Reference</th>
-                                                <th>Note</th>
-                                                <th style={{ textAlign: 'right' }}>Amount</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {selectedBill.payment_transactions.map(payment => (
-                                                <tr key={payment.id}>
-                                                    <td>{new Date(payment.payment_date).toLocaleDateString('en-IN')}</td>
-                                                    <td>{payment.payment_mode}{payment.is_initial_payment ? ' (Initial)' : ''}</td>
-                                                    <td>{payment.reference_number || '—'}</td>
-                                                    <td>{payment.notes || '—'}</td>
-                                                    <td style={{ textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>₹{Number(payment.amount || 0).toFixed(2)}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                )}
-                            </div>
-
-                            {selectedBill?.outstanding_amount > 0 && (
-                                <div className="surface" style={{ padding: '1rem', borderRadius: 14 }}>
-                                    <p style={{ fontWeight: 600, marginBottom: '0.75rem' }}>Add Payment</p>
-                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '0.75rem' }}>
-                                        <div className="form-group">
-                                            <label className="form-label">Amount</label>
-                                            <input type="number" min={0} value={followupPayment.amount} onChange={event => setFollowupPayment(current => ({ ...current, amount: event.target.value }))} />
-                                        </div>
-                                        <div className="form-group">
-                                            <label className="form-label">Mode</label>
-                                            <select value={followupPayment.payment_mode} onChange={event => setFollowupPayment(current => ({ ...current, payment_mode: event.target.value }))}>
-                                                {['Cash', 'UPI', 'Card', 'Credit'].map(mode => <option key={mode} value={mode}>{mode}</option>)}
-                                            </select>
-                                        </div>
-                                        <div className="form-group">
-                                            <label className="form-label">Reference</label>
-                                            <input value={followupPayment.reference_number} onChange={event => setFollowupPayment(current => ({ ...current, reference_number: event.target.value }))} placeholder="Optional reference" />
-                                        </div>
-                                        <div className="form-group">
-                                            <label className="form-label">Note</label>
-                                            <input value={followupPayment.notes} onChange={event => setFollowupPayment(current => ({ ...current, notes: event.target.value }))} placeholder="Optional note" />
-                                        </div>
-                                    </div>
-                                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.9rem' }}>
-                                        <button className="btn btn-primary btn-sm" onClick={saveAdditionalPayment}>Record Payment</button>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
                     </div>
 
                     <div className="entry-sidebar entry-sticky">
@@ -920,6 +898,7 @@ export default function Sales() {
             {selectedBill && (
                 <Modal
                     title={`Bill Details: ${selectedBill.bill_number}`}
+                    size="lg"
                     onClose={() => setSelectedBill(null)}
                     footer={(
                         <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -974,6 +953,66 @@ export default function Sales() {
                             </div>
                             <div style={{ color: 'var(--success)', marginTop: '0.4rem' }}>Paid: ₹{selectedBill.paid_amount.toFixed(2)}</div>
                             {selectedBill.outstanding_amount > 0 && <div style={{ color: 'var(--danger)' }}>Outstanding: ₹{selectedBill.outstanding_amount.toFixed(2)}</div>}
+                        </div>
+                        <div style={{ marginTop: '1.25rem', display: 'grid', gap: '1rem' }}>
+                            <div>
+                                <p style={{ fontWeight: 600, marginBottom: '0.55rem' }}>Payment History</p>
+                                {!selectedBill?.payment_transactions?.length ? (
+                                    <div className="empty-state" style={{ minHeight: 120 }}><CheckCircle size={28} /><span>No payment history recorded</span></div>
+                                ) : (
+                                    <table className="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Date</th>
+                                                <th>Mode</th>
+                                                <th>Reference</th>
+                                                <th>Note</th>
+                                                <th style={{ textAlign: 'right' }}>Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {selectedBill.payment_transactions.map(payment => (
+                                                <tr key={payment.id}>
+                                                    <td>{new Date(payment.payment_date).toLocaleDateString('en-IN')}</td>
+                                                    <td>{payment.payment_mode}{payment.is_initial_payment ? ' (Initial)' : ''}</td>
+                                                    <td>{payment.reference_number || '—'}</td>
+                                                    <td>{payment.notes || '—'}</td>
+                                                    <td style={{ textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>₹{Number(payment.amount || 0).toFixed(2)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                )}
+                            </div>
+
+                            {selectedBill?.outstanding_amount > 0 && (
+                                <div className="surface" style={{ padding: '1rem', borderRadius: 14 }}>
+                                    <p style={{ fontWeight: 600, marginBottom: '0.75rem' }}>Add Payment</p>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '0.75rem' }}>
+                                        <div className="form-group">
+                                            <label className="form-label">Amount</label>
+                                            <input type="number" min={0} value={followupPayment.amount} onChange={event => setFollowupPayment(current => ({ ...current, amount: event.target.value }))} />
+                                        </div>
+                                        <div className="form-group">
+                                            <label className="form-label">Mode</label>
+                                            <select value={followupPayment.payment_mode} onChange={event => setFollowupPayment(current => ({ ...current, payment_mode: event.target.value }))}>
+                                                {['Cash', 'UPI', 'Card', 'Credit'].map(mode => <option key={mode} value={mode}>{mode}</option>)}
+                                            </select>
+                                        </div>
+                                        <div className="form-group">
+                                            <label className="form-label">Reference</label>
+                                            <input value={followupPayment.reference_number} onChange={event => setFollowupPayment(current => ({ ...current, reference_number: event.target.value }))} placeholder="Optional reference" />
+                                        </div>
+                                        <div className="form-group">
+                                            <label className="form-label">Note</label>
+                                            <input value={followupPayment.notes} onChange={event => setFollowupPayment(current => ({ ...current, notes: event.target.value }))} placeholder="Optional note" />
+                                        </div>
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.9rem' }}>
+                                        <button className="btn btn-primary btn-sm" onClick={saveAdditionalPayment} disabled={saving}>{saving ? 'Saving...' : 'Record Payment'}</button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </Modal>

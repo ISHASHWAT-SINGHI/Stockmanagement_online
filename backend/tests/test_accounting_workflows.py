@@ -14,6 +14,7 @@ from accounting import (
     compute_bill_payment_state,
     compute_followup_payment_state,
     compute_sales_return_financials,
+    normalize_settlement_type,
 )
 
 
@@ -64,6 +65,25 @@ class AccountingWorkflowTests(unittest.TestCase):
         self.assertEqual(refund_financials["applied_outstanding_amount"], 120)
         self.assertEqual(refund_financials["refund_amount"], 180)
         self.assertFalse(refund_financials["create_credit_note"])
+
+        no_refund = compute_sales_return_financials(300, 120, "No Refund")
+        self.assertEqual(no_refund["total_amount"], 300)
+        self.assertEqual(no_refund["applied_outstanding_amount"], 0)
+        self.assertEqual(no_refund["refund_amount"], 0)
+        self.assertFalse(no_refund["create_credit_note"])
+
+    def test_settlement_labels_used_by_the_returns_screen(self):
+        expected_rules = {
+            "Cash Refund": "Refund",
+            "UPI Refund": "Refund",
+            "Adjust Against Due": "Adjust Outstanding",
+            "Customer Credit / Store Credit": "Credit Note",
+            "No Refund": "No Refund",
+        }
+        for label, rule in expected_rules.items():
+            self.assertEqual(normalize_settlement_type(label), (label, rule))
+        with self.assertRaises(HTTPException):
+            normalize_settlement_type("Something else")
 
     def test_sales_return_batch_allocation_rejects_excess(self):
         plan = build_return_allocation_plan(

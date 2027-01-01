@@ -112,6 +112,7 @@ async def get_purchase_invoices(skip: int = 0, limit: int = 100, db: AsyncSessio
         select(models.PurchaseInvoice)
         .options(selectinload(models.PurchaseInvoice.purchase_items))
         .where(models.PurchaseInvoice.is_deleted == False)
+        .order_by(models.PurchaseInvoice.invoice_date.desc(), models.PurchaseInvoice.id.desc())
         .offset(skip)
         .limit(limit)
     )

@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { Plus, Pencil, Archive, ArchiveRestore, Package, SlidersHorizontal, X } from 'lucide-react';
-import { getProducts, createProduct, updateProduct, archiveProduct, unarchiveProduct, bulkUnarchiveProducts } from '../api';
+import { getProducts, getProductFilters, createProduct, updateProduct, archiveProduct, unarchiveProduct, bulkUnarchiveProducts } from '../api';
 import { useKeyboardShortcut } from '../hooks/useKeyboard';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useToast } from '../hooks/useToast';
 import Modal from '../components/Modal';
 import { getStockBatchesForProduct, adjustStock } from '../api';
 
-const empty = { brand_name: '', product_name: '', packing_type: 'Unit', units_per_pack: 1, current_stock: 0 };
+const empty = { brand_name: '', product_name: '', packing_type: 'Unit', units_per_pack: 1, category: '', tax_rate: '', min_stock_level: '' };
+const PAGE_SIZE = 100;
+
+const toNumberOrNull = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
 const defaultFilters = { search: '', brand: '', category: '', stock_status: '', gst_rate: '', sort_by: 'name_asc' };
 
 export default function Products() {
@@ -14,6 +18,8 @@ export default function Products() {
     const [products, setProducts] = useState([]);
     const [showArchived, setShowArchived] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [hasMore, setHasMore] = useState(false);
+    const [filterOptions, setFilterOptions] = useState({ brands: [], categories: [], gst_rates: [] });
     const [modal, setModal] = useState(null);
     const [form, setForm] = useState(empty);
     const [editing, setEditing] = useState(null);
@@ -28,26 +34,52 @@ export default function Products() {
 
     const firstRef = useRef(null);
 
-    const load = useCallback(async () => {
+    const requestRef = useRef(0);
+    const { brand, category, stock_status, gst_rate, sort_by } = filters;
+    const search = useDebouncedValue(filters.search.trim());
+
+    const load = useCallback(async ({ skip = 0, limit = PAGE_SIZE } = {}) => {
+        const requestId = ++requestRef.current;
         setLoading(true);
         try {
             const response = await getProducts(showArchived, {
-                search: filters.search || undefined,
-                brand: filters.brand || undefined,
-                category: filters.category || undefined,
-                stock_status: filters.stock_status || undefined,
-                gst_rate: filters.gst_rate || undefined,
-                sort_by: filters.sort_by || undefined,
+                search: search || undefined,
+                brand: brand || undefined,
+                category: category || undefined,
+                stock_status: stock_status || undefined,
+                gst_rate: gst_rate || undefined,
+                sort_by: sort_by || undefined,
+                skip,
+                limit,
             });
-            setProducts(response.data);
+            if (requestId !== requestRef.current) return; // a newer search or filter replaced this one
+            setProducts((current) => {
+                if (skip === 0) return response.data;
+                const known = new Set(current.map((product) => product.id));
+                return [...current, ...response.data.filter((product) => !known.has(product.id))];
+            });
+            setHasMore(response.data.length === limit);
         } catch {
-            addToast('Failed to load products', 'error');
+            if (requestId === requestRef.current) addToast('Failed to load products', 'error');
         } finally {
-            setLoading(false);
+            if (requestId === requestRef.current) setLoading(false);
         }
-    }, [addToast, filters, showArchived]);
+    }, [addToast, search, brand, category, stock_status, gst_rate, sort_by, showArchived]);
+
+    const loadFilterOptions = useCallback(async () => {
+        try {
+            const response = await getProductFilters(showArchived);
+            setFilterOptions(response.data);
+        } catch {
+            addToast('Failed to load product filters', 'error');
+        }
+    }, [addToast, showArchived]);
+
+    // After a change, refresh as many rows as are already on screen.
+    const reload = () => load({ limit: Math.max(PAGE_SIZE, products.length) });
 
     useEffect(() => { load(); }, [load]);
+    useEffect(() => { loadFilterOptions(); }, [loadFilterOptions]);
     useEffect(() => {
         if (!showArchived) setSelectedArchivedIds([]);
     }, [showArchived]);
@@ -58,7 +90,7 @@ export default function Products() {
     useKeyboardShortcut('n', () => openAdd());
 
     const openAdd = () => { setForm(empty); setEditing(null); setModal('add'); };
-    const openEdit = (product) => { setForm({ ...product }); setEditing(product.id); setModal('edit'); };
+    const openEdit = (product) => { setForm(Object.fromEntries(Object.keys(empty).map((key) => [key, product[key] ?? '']))); setEditing(product.id); setModal('edit'); };
 
     const openAdjust = async (product) => {
         setAdjustProduct(product);
@@ -77,17 +109,24 @@ export default function Products() {
 
     const save = async () => {
         if (!form.product_name.trim()) { addToast('Product name is required', 'error'); return; }
+        const payload = {
+            ...form,
+            category: form.category.trim() || null,
+            tax_rate: toNumberOrNull(form.tax_rate),
+            min_stock_level: toNumberOrNull(form.min_stock_level),
+        };
         setSaving(true);
         try {
             if (editing) {
-                await updateProduct(editing, form);
+                await updateProduct(editing, payload);
                 addToast('Product updated', 'success');
             } else {
-                await createProduct(form);
+                await createProduct(payload);
                 addToast('Product added', 'success');
             }
             closeModal();
-            load();
+            reload();
+            loadFilterOptions();
         } catch {
             addToast('Save failed', 'error');
         } finally {
@@ -110,7 +149,7 @@ export default function Products() {
             });
             addToast('Stock adjusted successfully', 'success');
             closeModal();
-            load();
+            reload();
         } catch (err) {
             addToast(err.response?.data?.detail || 'Adjustment failed', 'error');
         } finally {
@@ -120,13 +159,13 @@ export default function Products() {
 
     const archive = async (id, name) => {
         if (!window.confirm(`Archive "${name}"?`)) return;
-        try { await archiveProduct(id); addToast('Product archived', 'success'); load(); }
+        try { await archiveProduct(id); addToast('Product archived', 'success'); reload(); loadFilterOptions(); }
         catch (err) { addToast(err.response?.data?.detail || 'Archive failed', 'error'); }
     };
 
     const unarchive = async (id, name) => {
         if (!window.confirm(`Unarchive "${name}"?`)) return;
-        try { await unarchiveProduct(id); addToast('Product unarchived', 'success'); load(); }
+        try { await unarchiveProduct(id); addToast('Product unarchived', 'success'); reload(); loadFilterOptions(); }
         catch (err) { addToast(err.response?.data?.detail || 'Unarchive failed', 'error'); }
     };
 
@@ -151,7 +190,8 @@ export default function Products() {
             const response = await bulkUnarchiveProducts(selectedArchivedIds);
             addToast(response.data?.detail || 'Products unarchived', 'success');
             setSelectedArchivedIds([]);
-            load();
+            reload();
+            loadFilterOptions();
         } catch (err) {
             addToast(err.response?.data?.detail || 'Bulk unarchive failed', 'error');
         }
@@ -163,9 +203,6 @@ export default function Products() {
         return <span className="badge badge-success">{n}</span>;
     };
 
-    const brands = useMemo(() => [...new Set(products.map((product) => product.brand_name).filter(Boolean))].sort(), [products]);
-    const categories = useMemo(() => [...new Set(products.map((product) => product.category).filter(Boolean))].sort(), [products]);
-    const gstRates = useMemo(() => [...new Set(products.map((product) => product.tax_rate).filter((value) => value !== null && value !== undefined))].sort((a, b) => a - b), [products]);
 
     const activeFilterChips = [
         filters.search ? { key: 'search', label: `Search: ${filters.search}` } : null,
@@ -208,14 +245,14 @@ export default function Products() {
                             <label className="form-label">Brand</label>
                             <select value={filters.brand} onChange={(event) => setFilters((current) => ({ ...current, brand: event.target.value }))}>
                                 <option value="">All brands</option>
-                                {brands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+                                {filterOptions.brands.map((option) => <option key={option} value={option}>{option}</option>)}
                             </select>
                         </div>
                         <div className="form-group">
                             <label className="form-label">Category</label>
                             <select value={filters.category} onChange={(event) => setFilters((current) => ({ ...current, category: event.target.value }))}>
                                 <option value="">All categories</option>
-                                {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                                {filterOptions.categories.map((option) => <option key={option} value={option}>{option}</option>)}
                             </select>
                         </div>
                         <div className="form-group">
@@ -258,7 +295,7 @@ export default function Products() {
                                 <label className="form-label">GST Rate</label>
                                 <select value={filters.gst_rate} onChange={(event) => setFilters((current) => ({ ...current, gst_rate: event.target.value }))}>
                                     <option value="">All GST</option>
-                                    {gstRates.map((rate) => <option key={rate} value={rate}>{rate}%</option>)}
+                                    {filterOptions.gst_rates.map((rate) => <option key={rate} value={rate}>{rate}%</option>)}
                                 </select>
                             </div>
                             <button className="btn btn-ghost btn-sm" onClick={() => setFilters(defaultFilters)}>Clear Filters</button>
@@ -268,7 +305,7 @@ export default function Products() {
             )}
 
             <div className="surface" style={{ overflow: 'hidden' }}>
-                {loading ? (
+                {loading && products.length === 0 ? (
                     <div style={{ padding: '1.5rem' }}>
                         {[...Array(5)].map((_, i) => <div key={i} className="skeleton" style={{ height: 40, marginBottom: 6 }} />)}
                     </div>
@@ -308,7 +345,7 @@ export default function Products() {
                                     <td style={{ color: 'var(--text-muted)' }}>{product.brand_name || '—'}</td>
                                     <td style={{ color: 'var(--text-muted)' }}>{product.category || '—'}</td>
                                     <td><span className="badge badge-muted">{product.packing_type}</span></td>
-                                    <td>{product.tax_rate ?? '—'}</td>
+                                    <td>{product.tax_rate != null ? `${product.tax_rate}%` : '—'}</td>
                                     <td style={{ textAlign: 'right' }}>{stockBadge(product.current_stock, product.min_stock_level)}</td>
                                     <td style={{ textAlign: 'right' }}>
                                         <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'flex-end' }}>
@@ -333,6 +370,13 @@ export default function Products() {
                             ))}
                         </tbody>
                     </table>
+                )}
+                {hasMore && (
+                    <div style={{ padding: '0.85rem', textAlign: 'center' }}>
+                        <button className="btn btn-ghost btn-sm" onClick={() => load({ skip: products.length })} disabled={loading}>
+                            {loading ? 'Loading...' : 'Load more'}
+                        </button>
+                    </div>
                 )}
             </div>
 
@@ -373,6 +417,23 @@ export default function Products() {
                             <div className="form-group">
                                 <label className="form-label">Units / Pack</label>
                                 <input type="number" min={1} value={form.units_per_pack} onChange={(event) => setForm((current) => ({ ...current, units_per_pack: +event.target.value }))} onKeyDown={(event) => event.key === 'Enter' && save()} />
+                            </div>
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.75rem' }}>
+                            <div className="form-group">
+                                <label className="form-label">Category</label>
+                                <input list="product_categories" value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} placeholder="Optional" onKeyDown={(event) => event.key === 'Enter' && save()} />
+                                <datalist id="product_categories">
+                                    {filterOptions.categories.map((option) => <option key={option} value={option} />)}
+                                </datalist>
+                            </div>
+                            <div className="form-group">
+                                <label className="form-label">GST %</label>
+                                <input type="number" min={0} step="any" value={form.tax_rate} onChange={(event) => setForm((current) => ({ ...current, tax_rate: event.target.value }))} placeholder="Optional" onKeyDown={(event) => event.key === 'Enter' && save()} />
+                            </div>
+                            <div className="form-group">
+                                <label className="form-label">Low Stock At</label>
+                                <input type="number" min={0} value={form.min_stock_level} onChange={(event) => setForm((current) => ({ ...current, min_stock_level: event.target.value }))} placeholder="5" onKeyDown={(event) => event.key === 'Enter' && save()} />
                             </div>
                         </div>
                     </div>

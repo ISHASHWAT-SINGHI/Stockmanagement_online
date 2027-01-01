@@ -344,14 +344,16 @@ If `stock_action = "DAMAGED"` or `NON_SELLABLE`:
 
 Current code supports settlement types:
 
-- `Refund`
-- `Credit Note`
-- `Adjust Outstanding`
+- `Cash Refund`, `UPI Refund` (or `Refund`)
+- `Customer Credit / Store Credit` (or `Credit Note`)
+- `Adjust Against Due` (or `Adjust Outstanding`)
+- `No Refund`
 
 Current implementation detail:
 
-- `compute_sales_return_financials()` treats only `Refund` as refund logic.
-- Any other supported settlement type currently routes into the customer credit-note path.
+- `compute_sales_return_financials()` offsets refunds against the bill's outstanding first and refunds the rest.
+- `No Refund` returns the stock only; the bill and customer balance do not change.
+- The credit and adjust settlements route into the customer credit-note path.
 
 That means:
 

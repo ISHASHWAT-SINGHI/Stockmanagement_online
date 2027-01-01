@@ -2,6 +2,7 @@
 main.py - Thin orchestrator. Imports routers, registers middleware, and runs startup.
 Business logic lives in routers/ and services/.
 """
+import asyncio
 import logging
 import os
 import time
@@ -9,6 +10,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.future import select
@@ -31,6 +33,7 @@ app = FastAPI(
     description="Stock Management & Billing System - Production API",
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -121,11 +124,6 @@ async def startup():
     active_database_url = await database.verify_database_connection()
     print(f"[startup] Connected to {database.mask_database_url(active_database_url)}")
 
-    # Start the auto-archiving background task
-    import asyncio
-
-    asyncio.create_task(tasks.auto_archive_products())
-
     # Create tables if they don't exist (dev convenience; prod uses Alembic)
     async with database.engine.begin() as conn:
         await conn.run_sync(models.Base.metadata.create_all)
@@ -175,15 +173,14 @@ async def startup():
                 "description": "Manual stock correction workflow",
             },
         ]
-        for flag in flags:
-            existing = await session.execute(
-                select(models.FeatureFlag).where(
-                    models.FeatureFlag.feature_name == flag["feature_name"]
-                )
-            )
-            if not existing.scalar_one_or_none():
-                session.add(models.FeatureFlag(**flag))
+        existing = set((await session.execute(select(models.FeatureFlag.feature_name))).scalars())
+        session.add_all(
+            models.FeatureFlag(**flag) for flag in flags if flag["feature_name"] not in existing
+        )
         await session.commit()
+
+    # Keep a reference so the background task is not garbage-collected.
+    app.state.auto_archive_task = asyncio.create_task(tasks.auto_archive_products())
 
 
 @app.get("/")

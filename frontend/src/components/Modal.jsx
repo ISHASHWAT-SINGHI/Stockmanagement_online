@@ -18,7 +18,7 @@ export default function Modal({ title, children, footer, onClose, size = '' }) {
     // Auto-focus the first real form field — runs once on mount only
     useEffect(() => {
         const first = ref.current?.querySelector('input:not([type=hidden]),select,textarea');
-        if (first) first.focus();
+        if (first) first.focus({ preventScroll: true });
     }, []); // ← empty: runs once, won't steal focus on re-render
 
     return (

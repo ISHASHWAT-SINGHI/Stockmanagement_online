@@ -4,7 +4,7 @@ import { AlertTriangle, PackageX, Save, Truck } from 'lucide-react';
 import {
     adjustStock,
     createStockReturn,
-    getProducts,
+    getAllProducts,
     getStockAdjustments,
     getStockBatchesForProduct,
     getStockReturns,
@@ -81,7 +81,7 @@ export default function StockReturns() {
         try {
             const [suppliersResponse, productsResponse, returnsResponse, adjustmentsResponse] = await Promise.all([
                 getSuppliers(),
-                getProducts(),
+                getAllProducts(),
                 getStockReturns(),
                 getStockAdjustments(),
             ]);

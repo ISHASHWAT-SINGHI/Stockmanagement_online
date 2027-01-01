@@ -17,6 +17,17 @@ RETURN_STOCK_ACTIONS = {"SELLABLE", "DAMAGED", "NON_SELLABLE"}
 SUPPLIER_RETURN_STATUSES = {"Pending", "Sent", "Accepted", "Rejected"}
 SUPPLIER_RETURN_SOURCES = {"SELLABLE", "NON_SELLABLE"}
 CREDIT_NOTE_STATUSES = {"Open", "Partially Applied", "Applied", "Cancelled"}
+# Accepted settlement (lowercase) -> (label to store, accounting rule to apply).
+SALES_RETURN_SETTLEMENTS = {
+    "cash refund": ("Cash Refund", "Refund"),
+    "upi refund": ("UPI Refund", "Refund"),
+    "refund": ("Refund", "Refund"),
+    "adjust against due": ("Adjust Against Due", "Adjust Outstanding"),
+    "adjust outstanding": ("Adjust Outstanding", "Adjust Outstanding"),
+    "customer credit / store credit": ("Customer Credit / Store Credit", "Credit Note"),
+    "credit note": ("Credit Note", "Credit Note"),
+    "no refund": ("No Refund", "No Refund"),
+}
 
 
 @dataclass(slots=True)
@@ -186,6 +197,16 @@ def compute_sales_return_financials(
     total_amount = clamp_money(total_return_amount)
     outstanding = clamp_money(current_outstanding_amount)
     applied_outstanding = min(total_amount, outstanding)
+
+    if settlement_type == "No Refund":
+        return {
+            "total_amount": total_amount,
+            "applied_outstanding_amount": 0.0,
+            "refund_amount": 0.0,
+            "credit_note_amount": 0.0,
+            "create_credit_note": False,
+        }
+
     remaining = round(max(total_amount - applied_outstanding, 0.0), 2)
 
     if settlement_type == "Refund":
@@ -303,6 +324,18 @@ def apply_supplier_stock_return(
     if qty > available:
         raise HTTPException(status_code=400, detail=f"Only {available} sellable unit(s) are available in this batch.")
     return available - qty, non_sellable, stock - qty, product_non_sellable
+
+
+def normalize_settlement_type(value: str | None) -> tuple[str, str]:
+    """Return (label to store, accounting rule to apply) for a sales return settlement."""
+    label = " ".join((value or "").split())
+    settlement = SALES_RETURN_SETTLEMENTS.get(label.lower())
+    if not settlement:
+        raise HTTPException(
+            status_code=400,
+            detail="Settlement must be Cash Refund, UPI Refund, Adjust Against Due, Customer Credit / Store Credit, or No Refund.",
+        )
+    return settlement
 
 
 async def ensure_customer_ledger(db: AsyncSession, customer_id: int) -> models.CustomerLedger:

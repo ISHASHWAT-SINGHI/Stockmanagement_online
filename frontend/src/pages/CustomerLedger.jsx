@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BookUser, ReceiptText } from 'lucide-react';
 import { getAccountingSummary, getCustomerLedger, getCustomerLedgerOverview } from '../api';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useToast } from '../hooks/useToast';
 import ModuleTabs from '../components/ModuleTabs';
 
@@ -24,6 +25,7 @@ const accountingTabs = [
 export default function CustomerLedger() {
     const { addToast } = useToast();
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim());
     const [loading, setLoading] = useState(true);
     const [detailLoading, setDetailLoading] = useState(false);
     const [rows, setRows] = useState([]);
@@ -37,7 +39,7 @@ export default function CustomerLedger() {
             setLoading(true);
             try {
                 const [overviewResponse, summaryResponse] = await Promise.all([
-                    getCustomerLedgerOverview({ search: searchQuery || undefined, limit: 200 }),
+                    getCustomerLedgerOverview({ search: search || undefined, limit: 1000 }),
                     getAccountingSummary(),
                 ]);
                 if (!active) return;
@@ -57,7 +59,7 @@ export default function CustomerLedger() {
         return () => {
             active = false;
         };
-    }, [addToast, searchQuery]);
+    }, [addToast, search]);
 
     useEffect(() => {
         if (!selectedCustomerId) {
@@ -120,7 +122,7 @@ export default function CustomerLedger() {
 
             <div className="entry-layout" style={{ gridTemplateColumns: 'minmax(0, 1.3fr) minmax(320px, 0.95fr)' }}>
                 <div className="surface" style={{ overflow: 'hidden' }}>
-                    {loading ? (
+                    {loading && rows.length === 0 ? (
                         <div style={{ padding: '1.2rem' }}>
                             {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
                         </div>

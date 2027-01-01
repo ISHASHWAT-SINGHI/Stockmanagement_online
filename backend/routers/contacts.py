@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
+from sqlalchemy.orm import selectinload
 from typing import List
 
 from accounting import ensure_customer_ledger, ensure_supplier_ledger, sync_customer_ledger, sync_supplier_ledger
@@ -19,7 +20,11 @@ router = APIRouter(prefix="/api/v1", tags=["contacts"], dependencies=[Depends(ge
 @router.get("/suppliers", response_model=List[schemas.SupplierResponse])
 async def get_suppliers(skip: int = 0, limit: int = 200, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
-        select(models.Supplier).where(models.Supplier.is_deleted == False).offset(skip).limit(limit)
+        select(models.Supplier)
+        .where(models.Supplier.is_deleted == False)
+        .order_by(models.Supplier.company_name, models.Supplier.id)
+        .offset(skip)
+        .limit(limit)
     )
     return result.scalars().all()
 
@@ -156,7 +161,11 @@ async def delete_supplier(supplier_id: int, db: AsyncSession = Depends(get_db)):
 @router.get("/customers", response_model=List[schemas.CustomerResponse])
 async def get_customers(skip: int = 0, limit: int = 200, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
-        select(models.Customer).where(models.Customer.is_deleted == False).offset(skip).limit(limit)
+        select(models.Customer)
+        .where(models.Customer.is_deleted == False)
+        .order_by(models.Customer.name, models.Customer.id)
+        .offset(skip)
+        .limit(limit)
     )
     return result.scalars().all()
 
@@ -344,6 +353,7 @@ async def get_customer_ledger(
     )
     sales_returns_result = await db.execute(
         select(models.SalesReturn)
+        .options(selectinload(models.SalesReturn.items))
         .where(models.SalesReturn.customer_id == customer_id)
         .order_by(models.SalesReturn.return_date.desc(), models.SalesReturn.id.desc())
         .limit(history_limit)
@@ -399,6 +409,7 @@ async def get_supplier_ledger(
     )
     stock_returns_result = await db.execute(
         select(models.SupplierStockReturn)
+        .options(selectinload(models.SupplierStockReturn.items))
         .where(models.SupplierStockReturn.supplier_id == supplier_id)
         .order_by(models.SupplierStockReturn.return_date.desc(), models.SupplierStockReturn.id.desc())
         .limit(history_limit)

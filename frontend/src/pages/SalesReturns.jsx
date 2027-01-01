@@ -51,7 +51,7 @@ export default function SalesReturns() {
         try {
             const [returnsResponse, billsResponse] = await Promise.all([
                 getSalesReturns(),
-                getSales(),
+                getSales({ limit: 1000 }),
             ]);
             setSalesReturns(returnsResponse.data);
             setBills(billsResponse.data);

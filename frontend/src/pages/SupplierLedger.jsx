@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookMarked, CreditCard, Save, Truck } from 'lucide-react';
 import { createSupplierPayment, getAccountingSummary, getSupplierLedger, getSupplierLedgerOverview } from '../api';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useToast } from '../hooks/useToast';
 import ModuleTabs from '../components/ModuleTabs';
 
@@ -24,6 +25,7 @@ const accountingTabs = [
 export default function SupplierLedger() {
     const { addToast } = useToast();
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim());
     const [loading, setLoading] = useState(true);
     const [detailLoading, setDetailLoading] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -33,13 +35,17 @@ export default function SupplierLedger() {
     const [selectedLedger, setSelectedLedger] = useState(null);
     const [paymentForm, setPaymentForm] = useState({ amount: '', payment_mode: 'Cash', notes: '', reference_number: '' });
 
+    const overviewRequestRef = useRef(0);
+
     const loadOverview = async () => {
+        const requestId = ++overviewRequestRef.current;
         setLoading(true);
         try {
             const [overviewResponse, summaryResponse] = await Promise.all([
-                getSupplierLedgerOverview({ search: searchQuery || undefined, limit: 200 }),
+                getSupplierLedgerOverview({ search: search || undefined, limit: 1000 }),
                 getAccountingSummary(),
             ]);
+            if (requestId !== overviewRequestRef.current) return; // a newer search replaced this one
             setRows(overviewResponse.data.items || []);
             setSummary(summaryResponse.data);
             setSelectedSupplierId((current) => {
@@ -55,7 +61,7 @@ export default function SupplierLedger() {
 
     useEffect(() => {
         loadOverview();
-    }, [searchQuery]);
+    }, [search]);
 
     useEffect(() => {
         if (!selectedSupplierId) {
@@ -142,7 +148,7 @@ export default function SupplierLedger() {
 
             <div className="entry-layout" style={{ gridTemplateColumns: 'minmax(0, 1.3fr) minmax(340px, 0.95fr)' }}>
                 <div className="surface" style={{ overflow: 'hidden' }}>
-                    {loading ? (
+                    {loading && rows.length === 0 ? (
                         <div style={{ padding: '1.2rem' }}>
                             {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
                         </div>

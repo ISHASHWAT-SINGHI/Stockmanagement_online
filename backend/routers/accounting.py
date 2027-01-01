@@ -32,6 +32,7 @@ from accounting import (
     get_supplier_or_404,
     next_document_number,
     normalize_payment_mode,
+    normalize_settlement_type,
     resolve_credit_note_status,
     sync_customer_ledger,
     sync_supplier_ledger,
@@ -42,17 +43,6 @@ from database import get_db
 from security import get_current_user
 
 router = APIRouter(prefix="/api/v1", tags=["accounting"], dependencies=[Depends(get_current_user)])
-
-
-def normalize_settlement_type(value: str | None) -> str:
-    normalized = " ".join((value or "").strip().split()).title()
-    if normalized in {"Creditnote", "Credit Note"}:
-        return "Credit Note"
-    if normalized in {"Adjustoutstanding", "Adjust Outstanding"}:
-        return "Adjust Outstanding"
-    if normalized in {"Refund"}:
-        return "Refund"
-    raise HTTPException(status_code=400, detail="Settlement type must be Refund, Credit Note, or Adjust Outstanding.")
 
 
 async def load_sales_return(db: AsyncSession, return_id: int) -> models.SalesReturn | None:
@@ -305,6 +295,7 @@ async def create_sales_return(
     if effective_customer_id:
         await get_customer_or_404(db, effective_customer_id)
 
+    settlement_label, settlement_rule = normalize_settlement_type(payload.settlement_type)
     sale_items_by_id = {item.id: item for item in bill.sales_items}
     requested_quantity_by_sale_item: dict[int, int] = {}
     total_return_amount = 0.0
@@ -315,7 +306,7 @@ async def create_sales_return(
             customer_id=effective_customer_id,
             return_date=combine_date_at_start(payload.return_date),
             reason=payload.reason.strip(),
-            settlement_type=normalize_settlement_type(payload.settlement_type),
+            settlement_type=settlement_label,
             notes=payload.notes,
             status="Completed",
         )
@@ -415,6 +406,7 @@ async def create_sales_return(
                         product.non_sellable_stock,
                     ) = apply_non_sellable_customer_return(
                         batch.non_sellable_quantity,
+                        product.non_sellable_stock,
                         quantity,
                     )
 
@@ -431,11 +423,10 @@ async def create_sales_return(
         return_financials = compute_sales_return_financials(
             total_return_amount=total_return_amount,
             current_outstanding_amount=bill.outstanding_amount,
-            settlement_type=db_return.settlement_type,
+            settlement_type=settlement_rule,
         )
 
         db_return.total_amount = return_financials["total_amount"]
-        db_return.applied_outstanding_amount = await apply_credit_note_to_bill(bill, db_return.total_amount)
         db_return.refund_amount = return_financials["refund_amount"]
         db_return.credit_note_amount = return_financials["credit_note_amount"]
 
@@ -450,6 +441,12 @@ async def create_sales_return(
                 credit_date=payload.return_date,
             )
             db_return.credit_note_amount = credit_note.amount
+            # Creating the credit note already reduced the bill's outstanding amount.
+            db_return.applied_outstanding_amount = credit_note.applied_amount
+        else:
+            db_return.applied_outstanding_amount = await apply_credit_note_to_bill(
+                bill, return_financials["applied_outstanding_amount"]
+            )
 
         await sync_customer_ledger(db, effective_customer_id)
         await db.commit()
