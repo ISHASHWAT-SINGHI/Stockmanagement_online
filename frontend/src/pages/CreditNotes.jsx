@@ -68,7 +68,7 @@ export default function CreditNotes() {
     );
 
     return (
-        <div style={{ display: 'grid', gap: '1rem' }}>
+        <div className="page-stack">
             <div>
                 <div className="page-header">
                     <div>
@@ -91,7 +91,7 @@ export default function CreditNotes() {
                         <span style={{ color: 'var(--text-muted)' }}>Accepted supplier returns with credit amounts will appear here.</span>
                     </div>
                 ) : (
-                    <table className="data-table">
+                    <div className="table-wrap"><table className="data-table">
                         <thead>
                             <tr>
                                 <th>Supplier</th>
@@ -106,17 +106,17 @@ export default function CreditNotes() {
                         <tbody>
                             {supplierCreditNotes.map(note => (
                                 <tr key={note.id}>
-                                    <td>{suppliersById[note.supplier_id]?.company_name || `Supplier #${note.supplier_id}`}</td>
-                                    <td style={{ fontWeight: 600 }}>{note.return_number || `STR-${note.id}`}</td>
-                                    <td>{note.credit_note_number || `Linked to ${note.return_number || `STR-${note.id}`}`}</td>
-                                    <td>{new Date(note.return_date).toLocaleDateString('en-IN')}</td>
-                                    <td><span className="badge badge-muted">{note.status || 'Pending'}</span></td>
-                                    <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(note.credit_amount)}</td>
-                                    <td>{note.notes || note.reason || '—'}</td>
+                                    <td className="cell-title" data-label="Supplier">{suppliersById[note.supplier_id]?.company_name || `Supplier #${note.supplier_id}`}</td>
+                                    <td data-label="Linked Stock Return" style={{ fontWeight: 600 }}>{note.return_number || `STR-${note.id}`}</td>
+                                    <td data-label="Credit Note Number">{note.credit_note_number || `Linked to ${note.return_number || `STR-${note.id}`}`}</td>
+                                    <td data-label="Credit Note Date">{new Date(note.return_date).toLocaleDateString('en-IN')}</td>
+                                    <td data-label="Status"><span className="badge badge-muted">{note.status || 'Pending'}</span></td>
+                                    <td className="cell-key" data-label="Amount" style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(note.credit_amount)}</td>
+                                    <td data-label="Notes">{note.notes || note.reason || '—'}</td>
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                    </table></div>
                 )}
             </div>
         </div>

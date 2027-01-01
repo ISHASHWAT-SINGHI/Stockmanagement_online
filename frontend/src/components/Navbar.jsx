@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { BarChart3, LogOut, Moon, Sun } from 'lucide-react';
+import { useLogout } from '../hooks/useLogout';
+import { useTheme } from '../hooks/useTheme';
 
 const titles = {
     '/': 'Dashboard',
@@ -23,6 +26,8 @@ const titles = {
 
 export default function Navbar() {
     const location = useLocation();
+    const logout = useLogout();
+    const { theme, toggleTheme } = useTheme();
     const [time, setTime] = useState(new Date());
 
     useEffect(() => {
@@ -33,24 +38,21 @@ export default function Navbar() {
     const title = titles[location.pathname] || 'StockPro';
 
     return (
-        <header style={{
-            height: 'var(--topbar-height)', display: 'flex', alignItems: 'center', gap: '1rem',
-            padding: '0 1.25rem',
-            background: 'color-mix(in oklch, var(--surface-1) 88%, black 12%)',
-            borderBottom: '1px solid var(--line-soft)',
-            flexShrink: 0,
-        }}>
-            <h1 style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-strong)', whiteSpace: 'nowrap', letterSpacing: '-0.02em' }}>
-                {title}
-            </h1>
+        <header className="navbar">
+            <div className="brand-mark navbar__brand"><BarChart3 size={18} /></div>
+            <h1 className="navbar__title">{title}</h1>
 
-            <div style={{ flex: 1 }} />
-
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+            <span className="navbar__clock">
                 {time.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
                 &nbsp;&nbsp;
                 <strong>{time.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</strong>
             </span>
+            <button type="button" className="btn btn-ghost btn-sm navbar__theme" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} title={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}>
+                {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm navbar__logout" onClick={logout}>
+                <LogOut size={15} /> Log out
+            </button>
         </header>
     );
 }

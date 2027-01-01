@@ -92,19 +92,19 @@ export default function SettingsPage() {
                 </button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', maxWidth: 960 }}>
+            <div className="form-grid form-grid--2 settings-grid">
 
                 {/* ─── Company Info ──────────────────────────────────── */}
-                <div className="surface" style={{ gridColumn: '1 / -1' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>
+                <div className="surface settings-card">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>
                         <Building2 size={16} /> Company Information
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                    <div className="form-grid form-grid--2">
                         {field('Company Name *', 'company_name', 'e.g. Sharma Medical Stores')}
                         {field('Tagline / Slogan', 'tagline', 'e.g. Trusted since 1998')}
                     </div>
                     {field('Address', 'address', 'Full street address…', { textarea: true })}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem' }}>
+                    <div className="form-grid form-grid--3">
                         {field('City', 'city', 'e.g. Pune')}
                         {field('State', 'state', 'e.g. Maharashtra')}
                         {field('PIN Code', 'pincode', 'e.g. 411001')}
@@ -112,8 +112,8 @@ export default function SettingsPage() {
                 </div>
 
                 {/* ─── Contact ───────────────────────────────────────── */}
-                <div className="surface">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>
+                <div className="surface settings-card">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>
                         <Phone size={16} /> Contact Details
                     </div>
                     {field('Phone', 'phone', '+91 98765 43210')}
@@ -122,8 +122,8 @@ export default function SettingsPage() {
                 </div>
 
                 {/* ─── Tax / GST ─────────────────────────────────────── */}
-                <div className="surface">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>
+                <div className="surface settings-card">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>
                         <Tag size={16} /> Tax &amp; Compliance
                     </div>
                     {field('GST Number', 'gst_number', 'e.g. 27AAAAA0000A1Z5')}
@@ -132,11 +132,11 @@ export default function SettingsPage() {
                 </div>
 
                 {/* ─── Invoice Config ────────────────────────────────── */}
-                <div className="surface" style={{ gridColumn: '1 / -1' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>
+                <div className="surface settings-card">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.85rem' }}>
                         <FileText size={16} /> Invoice Configuration
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '200px 1fr', gap: '0.75rem', alignItems: 'start' }}>
+                    <div className="form-grid form-grid--2">
                         <div>
                             {field('Invoice Prefix', 'invoice_prefix', 'e.g. INV')}
                             <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>

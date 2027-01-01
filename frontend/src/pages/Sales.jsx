@@ -11,6 +11,9 @@ const GST_RATES = [0, 5, 12, 18, 28];
 
 const HISTORY_PAGE_SIZE = 100;
 
+// Typing replaces the old number instead of adding digits to it.
+const selectOnFocus = (event) => event.target.select();
+
 function emptyItem() {
     return {
         product_id: '',
@@ -134,6 +137,7 @@ export default function Sales() {
     const [isDiscountPercent, setIsDiscountPercent] = useState(false);
     const [paymentMode, setPaymentMode] = useState('Credit');
     const [paidAmt, setPaidAmt] = useState('');
+    const [paidInFull, setPaidInFull] = useState(false); // follows the total while items change
     const [paymentNote, setPaymentNote] = useState('');
     const [paymentReference, setPaymentReference] = useState('');
     const [saving, setSaving] = useState(false);
@@ -224,6 +228,7 @@ export default function Sales() {
         setIsDiscountPercent(false);
         setPaymentMode('Credit');
         setPaidAmt('');
+        setPaidInFull(false);
         setPaymentNote('');
         setPaymentReference('');
         setProductSuggestions({ index: null, list: [], activeIdx: -1 });
@@ -431,6 +436,7 @@ export default function Sales() {
         setIsDiscountPercent(false);
         setPaymentMode(billData.payment_mode || (Number(billData.paid_amount) > 0 ? 'Cash' : 'Credit'));
         setPaidAmt(billData.paid_amount != null ? String(billData.paid_amount) : '');
+        setPaidInFull(false);
         setPaymentNote('');
         setPaymentReference('');
         setSelectedBill(null);
@@ -451,10 +457,16 @@ export default function Sales() {
     const totals = calcBill(items.filter(item => item.product_id), discountAmt, isDiscountPercent);
     const totalQuantity = getTotalQuantity(items.filter(item => item.product_id));
     const totalTax = +(totals.cgst + totals.sgst).toFixed(2);
-    const paidAmountValue = paidAmt === '' ? 0 : Number(paidAmt) || 0;
+    const paidAmountValue = paidInFull ? totals.grand : paidAmt === '' ? 0 : Number(paidAmt) || 0;
     const appliedPaidAmount = Math.min(paidAmountValue, totals.grand);
     const outstandingAmount = Math.max(0, totals.grand - appliedPaidAmount);
     const changeAmount = Math.max(0, paidAmountValue - totals.grand);
+
+    const markPaidInFull = () => {
+        if (!paidInFull && paymentMode === 'Credit') setPaymentMode('Cash');
+        setPaidAmt('');
+        setPaidInFull(!paidInFull);
+    };
 
     const saveBill = async () => {
         const preparedItems = resolveItemsForSave();
@@ -471,7 +483,7 @@ export default function Sales() {
         }
 
         const billTotals = calcBill(validItems, discountAmt, isDiscountPercent);
-        const paid = paidAmt === '' ? 0 : parseFloat(paidAmt);
+        const paid = paidInFull ? billTotals.grand : paidAmt === '' ? 0 : parseFloat(paidAmt);
         const outstanding = Math.max(0, billTotals.grand - paid);
         const payload = {
             customer_id: customerId || null,
@@ -603,7 +615,7 @@ export default function Sales() {
                         <div className="empty-state"><ShoppingCart size={36} /><span>No bills yet</span></div>
                     ) : (
                         <>
-                        <table className="data-table">
+                        <div className="table-wrap"><table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Bill No.</th>
@@ -620,21 +632,21 @@ export default function Sales() {
                             <tbody>
                                 {bills.map(bill => (
                                     <tr key={bill.id} style={{ cursor: 'pointer' }} onClick={() => openDetails(bill.id)}>
-                                        <td style={{ fontWeight: 600 }}>{bill.bill_number}</td>
-                                        <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{formatDisplayDate(bill.bill_date)}</td>
-                                        <td>{bill.total_quantity ?? 0}</td>
-                                        <td><span className="badge badge-muted">{bill.payment_mode || '—'}</span></td>
-                                        <td><span className={`badge ${bill.payment_status === 'Paid' ? 'badge-success' : bill.payment_status === 'Partial' ? 'badge-warning' : 'badge-muted'}`}>{bill.payment_status}</span></td>
-                                        <td style={{ textAlign: 'right', fontWeight: 600 }}>₹{bill.grand_total?.toFixed(2)}</td>
-                                        <td style={{ textAlign: 'right', color: 'var(--success)' }}>₹{bill.paid_amount?.toFixed(2)}</td>
-                                        <td style={{ textAlign: 'right', color: bill.outstanding_amount > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>₹{bill.outstanding_amount?.toFixed(2)}</td>
-                                        <td style={{ textAlign: 'right' }}>
+                                        <td className="cell-title" data-label="Bill No." style={{ fontWeight: 600 }}>{bill.bill_number}</td>
+                                        <td data-label="Date" style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{formatDisplayDate(bill.bill_date)}</td>
+                                        <td data-label="Qty">{bill.total_quantity ?? 0}</td>
+                                        <td data-label="Payment"><span className="badge badge-muted">{bill.payment_mode || '—'}</span></td>
+                                        <td data-label="Status"><span className={`badge ${bill.payment_status === 'Paid' ? 'badge-success' : bill.payment_status === 'Partial' ? 'badge-warning' : 'badge-muted'}`}>{bill.payment_status}</span></td>
+                                        <td data-label="Total" style={{ textAlign: 'right', fontWeight: 600 }}>₹{bill.grand_total?.toFixed(2)}</td>
+                                        <td data-label="Paid" style={{ textAlign: 'right', color: 'var(--success)' }}>₹{bill.paid_amount?.toFixed(2)}</td>
+                                        <td className="cell-key" data-label="Due" style={{ textAlign: 'right', color: bill.outstanding_amount > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>₹{bill.outstanding_amount?.toFixed(2)}</td>
+                                        <td className="cell-hide" data-label="Details" style={{ textAlign: 'right' }}>
                                             <button className="btn-icon" title="View Details"><Eye size={14} /></button>
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
-                        </table>
+                        </table></div>
                         {hasMoreBills && (
                             <div style={{ padding: '0.85rem', textAlign: 'center' }}>
                                 <button className="btn btn-ghost btn-sm" onClick={loadMoreBills} disabled={billsLoading}>
@@ -751,7 +763,7 @@ export default function Sales() {
                                             <span className="line-item-cell-label">Qty</span>
                                             <input
                                                 ref={element => { itemRefs.current[index] = element; }}
-                                                type="number"
+                                                type="number" inputMode="decimal" onFocus={selectOnFocus}
                                                 min={1}
                                                 value={item.quantity}
                                                 onChange={event => updateItem(index, 'quantity', +event.target.value)}
@@ -766,7 +778,7 @@ export default function Sales() {
                                         </div>
                                         <div className="line-item-cell">
                                             <span className="line-item-cell-label">Price</span>
-                                            <input type="number" min={0} step={0.01} value={item.selling_price} onChange={event => updateItem(index, 'selling_price', +event.target.value)} style={{ fontSize: '0.82rem' }} />
+                                            <input type="number" inputMode="decimal" onFocus={selectOnFocus} min={0} step={0.01} value={item.selling_price} onChange={event => updateItem(index, 'selling_price', +event.target.value)} style={{ fontSize: '0.82rem' }} />
                                         </div>
                                         <div className="line-item-cell">
                                             <span className="line-item-cell-label">GST</span>
@@ -776,7 +788,7 @@ export default function Sales() {
                                         </div>
                                         <div className="line-item-cell">
                                             <span className="line-item-cell-label">Disc</span>
-                                            <input type="number" min={0} max={100} value={item.discount_percent} onChange={event => updateItem(index, 'discount_percent', +event.target.value)} onKeyDown={event => onLastEditableFieldKeyDown(event, index)} style={{ fontSize: '0.82rem' }} />
+                                            <input type="number" inputMode="decimal" onFocus={selectOnFocus} min={0} max={100} value={item.discount_percent} onChange={event => updateItem(index, 'discount_percent', +event.target.value)} onKeyDown={event => onLastEditableFieldKeyDown(event, index)} style={{ fontSize: '0.82rem' }} />
                                         </div>
                                         <div className="line-item-cell line-item-cell--amount">
                                             <span className="line-item-cell-label">Amount</span>
@@ -795,6 +807,9 @@ export default function Sales() {
                                     </div>
                                 ))}
                             </div>
+                            <button type="button" className="btn btn-ghost add-item-mobile" onClick={() => addRow(true)}>
+                                <Plus size={16} /> Add another item
+                            </button>
                         </div>
                     </div>
 
@@ -818,10 +833,10 @@ export default function Sales() {
                             <div className="form-group">
                                 <label className="form-label">Extra Discount</label>
                                 <div style={{ display: 'flex', gap: '0.4rem' }}>
-                                    <input type="number" min={0} value={discountAmt} onChange={event => setDiscountAmt(+event.target.value)} style={{ flex: 1 }} />
+                                    <input type="number" inputMode="decimal" onFocus={selectOnFocus} min={0} value={discountAmt} onChange={event => setDiscountAmt(+event.target.value)} style={{ flex: 1 }} />
                                     <div className="segment-control" style={{ width: '8rem' }}>
                                         <button className={`segment-control__button ${!isDiscountPercent ? 'is-active' : ''}`} onClick={event => { event.preventDefault(); setIsDiscountPercent(false); }}>
-                                            Rs.
+                                            ₹
                                         </button>
                                         <button className={`segment-control__button ${isDiscountPercent ? 'is-active' : ''}`} onClick={event => { event.preventDefault(); setIsDiscountPercent(true); }}>
                                             %
@@ -830,49 +845,64 @@ export default function Sales() {
                                 </div>
                             </div>
 
-                            <details className="compact-details">
-                                <summary>Payment</summary>
-                                <div className="compact-details__content">
-                                    <div style={{ display: 'grid', gap: '0.85rem' }}>
-                                        <div className="form-group">
-                                            <label className="form-label">Payment Mode</label>
-                                            <div className="segment-control" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', width: '100%' }}>
-                                                {['Cash', 'UPI', 'Card', 'Credit'].map(mode => (
-                                                    <button
-                                                        key={mode}
-                                                        onClick={() => setPaymentMode(mode)}
-                                                        className={`segment-control__button ${paymentMode === mode ? 'is-active' : ''}`}
-                                                    >
-                                                        {mode}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-                                        <div className="form-group">
-                                            <label className="form-label">Paid Amount</label>
-                                            <input type="number" min={0} value={paidAmt} onChange={event => setPaidAmt(event.target.value)} placeholder={paymentMode === 'Credit' ? '0.00' : totals.grand.toFixed(2)} />
-                                        </div>
-                                        <div className="form-group">
-                                            <label className="form-label">Payment Note</label>
-                                            <input value={paymentNote} onChange={event => setPaymentNote(event.target.value)} placeholder="Optional note" />
-                                        </div>
-                                        <div className="form-group">
-                                            <label className="form-label">Reference</label>
-                                            <input value={paymentReference} onChange={event => setPaymentReference(event.target.value)} placeholder="Optional UPI/card/reference number" />
-                                        </div>
+                            <div className="payment-box">
+                                <div className="form-group">
+                                    <label className="form-label">Payment Mode</label>
+                                    <div className="segment-control segment-control--quad">
+                                        {['Cash', 'UPI', 'Card', 'Credit'].map(mode => (
+                                            <button
+                                                key={mode}
+                                                type="button"
+                                                onClick={() => { setPaymentMode(mode); if (mode === 'Credit') setPaidInFull(false); }}
+                                                className={`segment-control__button ${paymentMode === mode ? 'is-active' : ''}`}
+                                                aria-pressed={paymentMode === mode}
+                                            >
+                                                {mode}
+                                            </button>
+                                        ))}
                                     </div>
-                                        <div className="summary-row">
-                                            <span>Outstanding</span>
-                                            <strong style={{ color: outstandingAmount > 0 ? 'var(--danger)' : 'var(--success)' }}>
-                                                {`₹${outstandingAmount.toFixed(2)}`}
-                                            </strong>
-                                        </div>
-                                        {changeAmount > 0 && (
-                                            <div className="summary-row">
-                                                <span>Change</span>
-                                                <strong style={{ color: 'var(--warning)' }}>{`₹${changeAmount.toFixed(2)}`}</strong>
-                                            </div>
-                                        )}
+                                </div>
+                                <div className="form-group">
+                                    <label className="form-label" htmlFor="paid-amount">Paid Amount</label>
+                                    <div className="paid-row">
+                                        <input
+                                            id="paid-amount"
+                                            type="number"
+                                            inputMode="decimal"
+                                            min={0}
+                                            value={paidInFull ? totals.grand : paidAmt}
+                                            onFocus={selectOnFocus}
+                                            onChange={event => { setPaidInFull(false); setPaidAmt(event.target.value); }}
+                                            placeholder="0.00"
+                                        />
+                                        <button type="button" className={`btn ${paidInFull ? 'btn-primary' : 'btn-ghost'}`} onClick={markPaidInFull} aria-pressed={paidInFull}>
+                                            <CheckCircle size={15} /> Paid in full
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="summary-row">
+                                    <span>Outstanding</span>
+                                    <strong className={outstandingAmount > 0 ? 'text-danger' : 'text-success'}>{`₹${outstandingAmount.toFixed(2)}`}</strong>
+                                </div>
+                                {changeAmount > 0 && (
+                                    <div className="summary-row">
+                                        <span>Change</span>
+                                        <strong style={{ color: 'var(--warning)' }}>{`₹${changeAmount.toFixed(2)}`}</strong>
+                                    </div>
+                                )}
+                            </div>
+
+                            <details className="compact-details">
+                                <summary>Payment note and reference</summary>
+                                <div className="compact-details__content">
+                                    <div className="form-group">
+                                        <label className="form-label">Payment Note</label>
+                                        <input value={paymentNote} onChange={event => setPaymentNote(event.target.value)} placeholder="Optional note" />
+                                    </div>
+                                    <div className="form-group">
+                                        <label className="form-label">Reference</label>
+                                        <input value={paymentReference} onChange={event => setPaymentReference(event.target.value)} placeholder="Optional UPI/card/reference number" />
+                                    </div>
                                 </div>
                             </details>
 
@@ -893,6 +923,21 @@ export default function Sales() {
                         </div>
 
                     </div>
+
+                    <div className="mobile-save-bar">
+                        <div>
+                            <span>Grand Total</span>
+                            <strong>{`₹${totals.grand.toFixed(2)}`}</strong>
+                            {totals.grand > 0 && (
+                                <span className={outstandingAmount > 0 ? 'text-danger' : 'text-success'}>
+                                    {outstandingAmount > 0 ? `Due ₹${outstandingAmount.toFixed(2)}` : 'Fully paid'}
+                                </span>
+                            )}
+                        </div>
+                        <button type="button" className="btn btn-primary" onClick={saveBill} disabled={saving}>
+                            <Save size={17} /> {saving ? 'Saving...' : editingBillId ? 'Update Bill' : 'Save Bill'}
+                        </button>
+                    </div>
                 </div>
             )}
             {selectedBill && (
@@ -901,7 +946,7 @@ export default function Sales() {
                     size="lg"
                     onClose={() => setSelectedBill(null)}
                     footer={(
-                        <div style={{ display: 'flex', gap: '0.5rem' }}>
+                        <div className="modal-actions">
                             <button className="btn btn-ghost" onClick={() => startEditingBill(selectedBill)}><Pencil size={15} /> Edit</button>
                             <button className="btn btn-primary" onClick={handlePrint}><Printer size={15} /> Print</button>
                             <button className="btn btn-ghost" onClick={() => setSelectedBill(null)}>Close</button>
@@ -919,7 +964,7 @@ export default function Sales() {
                                 {selectedBill.revision_number > 1 ? ` | Revision ${selectedBill.revision_number}` : ''}
                             </div>
                         </div>
-                        <table className="data-table">
+                        <div className="table-wrap"><table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Product Name</th>
@@ -933,16 +978,16 @@ export default function Sales() {
                             <tbody>
                                 {selectedBill.sales_items?.map(item => (
                                     <tr key={item.id}>
-                                        <td>{getSaleItemDisplayName(item)}</td>
-                                        <td>{item.quantity}</td>
-                                        <td>₹{item.selling_price.toFixed(2)}</td>
-                                        <td>{item.discount_percent}%</td>
-                                        <td>{item.gst_percent}%</td>
-                                        <td style={{ textAlign: 'right', fontWeight: 600 }}>₹{item.final_amount.toFixed(2)}</td>
+                                        <td className="cell-title" data-label="Product Name">{getSaleItemDisplayName(item)}</td>
+                                        <td data-label="Qty">{item.quantity}</td>
+                                        <td data-label="Rate">₹{item.selling_price.toFixed(2)}</td>
+                                        <td data-label="Disc%">{item.discount_percent}%</td>
+                                        <td data-label="GST%">{item.gst_percent}%</td>
+                                        <td className="cell-key" data-label="Total" style={{ textAlign: 'right', fontWeight: 600 }}>₹{item.final_amount.toFixed(2)}</td>
                                     </tr>
                                 ))}
                             </tbody>
-                        </table>
+                        </table></div>
                         <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', fontSize: '0.9rem', gap: '0.3rem' }}>
                             <div>Total Qty: {selectedBillTotalQuantity}</div>
                             <div>Subtotal: ₹{selectedBill.subtotal.toFixed(2)}</div>
@@ -954,13 +999,13 @@ export default function Sales() {
                             <div style={{ color: 'var(--success)', marginTop: '0.4rem' }}>Paid: ₹{selectedBill.paid_amount.toFixed(2)}</div>
                             {selectedBill.outstanding_amount > 0 && <div style={{ color: 'var(--danger)' }}>Outstanding: ₹{selectedBill.outstanding_amount.toFixed(2)}</div>}
                         </div>
-                        <div style={{ marginTop: '1.25rem', display: 'grid', gap: '1rem' }}>
+                        <div className="page-stack" style={{ marginTop: '1.25rem' }}>
                             <div>
                                 <p style={{ fontWeight: 600, marginBottom: '0.55rem' }}>Payment History</p>
                                 {!selectedBill?.payment_transactions?.length ? (
                                     <div className="empty-state" style={{ minHeight: 120 }}><CheckCircle size={28} /><span>No payment history recorded</span></div>
                                 ) : (
-                                    <table className="data-table">
+                                    <div className="table-wrap"><table className="data-table">
                                         <thead>
                                             <tr>
                                                 <th>Date</th>
@@ -973,22 +1018,22 @@ export default function Sales() {
                                         <tbody>
                                             {selectedBill.payment_transactions.map(payment => (
                                                 <tr key={payment.id}>
-                                                    <td>{new Date(payment.payment_date).toLocaleDateString('en-IN')}</td>
-                                                    <td>{payment.payment_mode}{payment.is_initial_payment ? ' (Initial)' : ''}</td>
-                                                    <td>{payment.reference_number || '—'}</td>
-                                                    <td>{payment.notes || '—'}</td>
-                                                    <td style={{ textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>₹{Number(payment.amount || 0).toFixed(2)}</td>
+                                                    <td data-label="Date">{new Date(payment.payment_date).toLocaleDateString('en-IN')}</td>
+                                                    <td className="cell-title" data-label="Mode">{payment.payment_mode}{payment.is_initial_payment ? ' (Initial)' : ''}</td>
+                                                    <td data-label="Reference">{payment.reference_number || '—'}</td>
+                                                    <td data-label="Note">{payment.notes || '—'}</td>
+                                                    <td className="cell-key" data-label="Amount" style={{ textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>₹{Number(payment.amount || 0).toFixed(2)}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
-                                    </table>
+                                    </table></div>
                                 )}
                             </div>
 
                             {selectedBill?.outstanding_amount > 0 && (
                                 <div className="surface" style={{ padding: '1rem', borderRadius: 14 }}>
                                     <p style={{ fontWeight: 600, marginBottom: '0.75rem' }}>Add Payment</p>
-                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '0.75rem' }}>
+                                    <div className="form-grid form-grid--4">
                                         <div className="form-group">
                                             <label className="form-label">Amount</label>
                                             <input type="number" min={0} value={followupPayment.amount} onChange={event => setFollowupPayment(current => ({ ...current, amount: event.target.value }))} />

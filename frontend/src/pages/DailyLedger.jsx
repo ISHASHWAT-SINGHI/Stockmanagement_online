@@ -9,7 +9,7 @@ function getToday() {
 }
 
 function formatCurrency(value) {
-    return `Rs ${Number(value || 0).toFixed(2)}`;
+    return `₹${Number(value || 0).toFixed(2)}`;
 }
 
 function getApiErrorMessage(error, fallback) {
@@ -96,10 +96,10 @@ export default function DailyLedger() {
     ];
 
     return (
-        <div style={{ display: 'grid', gap: '1rem' }}>
+        <div className="page-stack">
             <ModuleTabs tabs={accountingTabs} />
 
-            <div className="surface" style={{ padding: '1rem', display: 'grid', gap: '1rem' }}>
+            <div className="surface page-stack" style={{ padding: '1rem' }}>
                 <div className="ledger-toolbar">
                     <div className="ledger-toolbar__intro">
                         <h2 className="page-title" style={{ fontSize: '1.15rem' }}>Daily Ledger</h2>
@@ -121,7 +121,7 @@ export default function DailyLedger() {
                 </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+            <div className="stat-grid">
                 {statCards.map(([label, value, color]) => (
                     <div key={label} className="surface" style={{ padding: '1rem' }}>
                         <p style={{ color: 'var(--text-muted)', fontSize: '0.76rem', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.35rem' }}>{label}</p>
@@ -138,7 +138,7 @@ export default function DailyLedger() {
                 </div>
             ) : (
                 <>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
+                    <div className="card-grid">
                         {sections.map((section) => (
                             <div key={section.title} className="surface" style={{ padding: '1rem 1.1rem' }}>
                                 <p style={{ fontWeight: 700, marginBottom: '0.75rem' }}>{section.title}</p>

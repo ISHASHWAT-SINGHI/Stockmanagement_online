@@ -81,7 +81,7 @@ export default function Payments() {
     );
 
     return (
-        <div style={{ display: 'grid', gap: '1rem' }}>
+        <div className="page-stack">
             <div>
                 <div className="page-header">
                     <div>
@@ -92,7 +92,7 @@ export default function Payments() {
                 <ModuleTabs tabs={accountingTabs} />
             </div>
 
-            <div className="entry-layout" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' }}>
+            <div className="split-layout">
                 <div className="surface" style={{ overflow: 'hidden' }}>
                     <div style={{ padding: '1rem', borderBottom: '1px solid var(--border)' }}>
                         <p style={{ fontWeight: 700 }}>Customer Collections</p>
@@ -104,7 +104,7 @@ export default function Payments() {
                     ) : customerPayments.length === 0 ? (
                         <div className="empty-state"><CreditCard size={32} /><span>No customer payments recorded</span></div>
                     ) : (
-                        <table className="data-table">
+                        <div className="table-wrap"><table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Date</th>
@@ -117,15 +117,15 @@ export default function Payments() {
                             <tbody>
                                 {customerPayments.map(payment => (
                                     <tr key={`customer-${payment.id}`}>
-                                        <td>{new Date(payment.payment_date).toLocaleDateString('en-IN')}</td>
-                                        <td>{customersById[payment.customer_id]?.name || 'Walk-in / Unlinked'}</td>
-                                        <td>{payment.payment_mode}</td>
-                                        <td>{payment.reference_number || '—'}</td>
-                                        <td style={{ textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>{formatCurrency(payment.amount)}</td>
+                                        <td data-label="Date">{new Date(payment.payment_date).toLocaleDateString('en-IN')}</td>
+                                        <td className="cell-title" data-label="Customer">{customersById[payment.customer_id]?.name || 'Walk-in / Unlinked'}</td>
+                                        <td data-label="Mode">{payment.payment_mode}</td>
+                                        <td data-label="Reference">{payment.reference_number || '—'}</td>
+                                        <td className="cell-key" data-label="Amount" style={{ textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>{formatCurrency(payment.amount)}</td>
                                     </tr>
                                 ))}
                             </tbody>
-                        </table>
+                        </table></div>
                     )}
                 </div>
 
@@ -140,7 +140,7 @@ export default function Payments() {
                     ) : supplierPayments.length === 0 ? (
                         <div className="empty-state"><CreditCard size={32} /><span>No supplier payments recorded</span></div>
                     ) : (
-                        <table className="data-table">
+                        <div className="table-wrap"><table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Date</th>
@@ -153,15 +153,15 @@ export default function Payments() {
                             <tbody>
                                 {supplierPayments.map(payment => (
                                     <tr key={`supplier-${payment.id}`}>
-                                        <td>{new Date(payment.payment_date).toLocaleDateString('en-IN')}</td>
-                                        <td>{suppliersById[payment.supplier_id]?.company_name || `Supplier #${payment.supplier_id}`}</td>
-                                        <td>{payment.payment_mode}</td>
-                                        <td>{payment.reference_number || '—'}</td>
-                                        <td style={{ textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>{formatCurrency(payment.amount)}</td>
+                                        <td data-label="Date">{new Date(payment.payment_date).toLocaleDateString('en-IN')}</td>
+                                        <td className="cell-title" data-label="Supplier">{suppliersById[payment.supplier_id]?.company_name || `Supplier #${payment.supplier_id}`}</td>
+                                        <td data-label="Mode">{payment.payment_mode}</td>
+                                        <td data-label="Reference">{payment.reference_number || '—'}</td>
+                                        <td className="cell-key" data-label="Amount" style={{ textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>{formatCurrency(payment.amount)}</td>
                                     </tr>
                                 ))}
                             </tbody>
-                        </table>
+                        </table></div>
                     )}
                 </div>
             </div>

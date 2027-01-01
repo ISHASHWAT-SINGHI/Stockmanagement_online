@@ -9,6 +9,9 @@ import ModuleTabs from '../components/ModuleTabs';
 
 const HISTORY_PAGE_SIZE = 100;
 
+// Typing replaces the old number instead of adding digits to it.
+const selectOnFocus = (event) => event.target.select();
+
 function emptyItem() {
     return { product_id: '', product_name: '', quantity: 1, unit_price: 0, gst_percent: 12, line_total: 0 };
 }
@@ -395,6 +398,9 @@ export default function Purchases() {
         }
     };
 
+    const supplierNames = new Map(suppliers.map(supplier => [supplier.id, supplier.company_name]));
+    const getSupplierName = (id) => supplierNames.get(id) || `Supplier #${id}`;
+
     return (
         <div>
             <ModuleTabs tabs={purchaseTabs} />
@@ -409,22 +415,22 @@ export default function Purchases() {
                         <div className="empty-state"><Truck size={36} /><span>No invoices yet</span></div>
                     ) : (
                         <>
-                        <table className="data-table">
-                            <thead><tr><th>Invoice No.</th><th>Date</th><th>Supplier ID</th><th style={{ textAlign: 'right' }}>Total</th><th style={{ textAlign: 'right' }}>Details</th></tr></thead>
+                        <div className="table-wrap"><table className="data-table">
+                            <thead><tr><th>Invoice No.</th><th>Date</th><th>Supplier</th><th style={{ textAlign: 'right' }}>Total</th><th style={{ textAlign: 'right' }}>Details</th></tr></thead>
                             <tbody>
                                 {invoices.map(inv => (
                                     <tr key={inv.id} style={{ cursor: 'pointer' }} onClick={() => openDetails(inv.id)}>
-                                        <td style={{ fontWeight: 600 }}>{inv.invoice_number || `#${inv.id}`}</td>
-                                        <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{new Date(inv.invoice_date).toLocaleDateString('en-IN')}</td>
-                                        <td style={{ color: 'var(--text-secondary)' }}>{inv.supplier_id}</td>
-                                        <td style={{ textAlign: 'right', fontWeight: 600, color: 'var(--accent)' }}>₹{inv.total_amount?.toFixed(2)}</td>
-                                        <td style={{ textAlign: 'right' }}>
+                                        <td className="cell-title" data-label="Invoice No." style={{ fontWeight: 600 }}>{inv.invoice_number || `#${inv.id}`}</td>
+                                        <td data-label="Date" style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{new Date(inv.invoice_date).toLocaleDateString('en-IN')}</td>
+                                        <td data-label="Supplier" style={{ color: 'var(--text-secondary)' }}>{getSupplierName(inv.supplier_id)}</td>
+                                        <td className="cell-key" data-label="Total" style={{ textAlign: 'right', fontWeight: 600, color: 'var(--accent)' }}>₹{inv.total_amount?.toFixed(2)}</td>
+                                        <td className="cell-hide" data-label="Details" style={{ textAlign: 'right' }}>
                                             <button className="btn-icon" title="View Details"><Eye size={14} /></button>
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
-                        </table>
+                        </table></div>
                         {hasMoreInvoices && (
                             <div style={{ padding: '0.85rem', textAlign: 'center' }}>
                                 <button className="btn btn-ghost btn-sm" onClick={loadMoreInvoices} disabled={invoicesLoading}>
@@ -548,7 +554,7 @@ export default function Purchases() {
                                                 <span className="line-item-cell-label">Qty</span>
                                                 <input
                                                     ref={el => itemRefs.current[i] = el}
-                                                    type="number"
+                                                    type="number" inputMode="decimal" onFocus={selectOnFocus}
                                                     min={1}
                                                     value={it.quantity}
                                                     onChange={e => updateItem(i, 'quantity', +e.target.value)}
@@ -558,7 +564,7 @@ export default function Purchases() {
                                             </div>
                                             <div className="line-item-cell">
                                                 <span className="line-item-cell-label">Unit Price</span>
-                                                <input type="number" min={0} step={0.01} value={it.unit_price} onChange={e => updateItem(i, 'unit_price', +e.target.value)} style={{ fontSize: '0.82rem' }} />
+                                                <input type="number" inputMode="decimal" onFocus={selectOnFocus} min={0} step={0.01} value={it.unit_price} onChange={e => updateItem(i, 'unit_price', +e.target.value)} style={{ fontSize: '0.82rem' }} />
                                             </div>
                                             <div className="line-item-cell">
                                                 <span className="line-item-cell-label">GST</span>
@@ -584,6 +590,9 @@ export default function Purchases() {
                                     );
                                 })}
                             </div>
+                            <button type="button" className="btn btn-ghost add-item-mobile" onClick={() => addRow(true)}>
+                                <Plus size={16} /> Add another item
+                            </button>
                         </div>
                     </div>
 
@@ -607,15 +616,25 @@ export default function Purchases() {
                         </div>
 
                     </div>
+
+                    <div className="mobile-save-bar">
+                        <div>
+                            <span>Grand Total</span>
+                            <strong>{`₹${totalAmount.toFixed(2)}`}</strong>
+                        </div>
+                        <button type="button" className="btn btn-primary" onClick={saveInvoice} disabled={saving}>
+                            <Save size={17} /> {saving ? 'Saving...' : 'Save Invoice'}
+                        </button>
+                    </div>
                 </div>
             )}
             {selectedInvoice && (
                 <Modal title={`Invoice Details: ${selectedInvoice.invoice_number}`} onClose={() => setSelectedInvoice(null)} footer={<button className="btn btn-ghost" onClick={() => setSelectedInvoice(null)}>Close</button>}>
                     <div style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
                         <div><strong>Date:</strong> {new Date(selectedInvoice.invoice_date).toLocaleDateString('en-IN')}</div>
-                        <div><strong>Supplier ID:</strong> {selectedInvoice.supplier_id}</div>
+                        <div><strong>Supplier:</strong> {getSupplierName(selectedInvoice.supplier_id)}</div>
                     </div>
-                    <table className="data-table">
+                    <div className="table-wrap"><table className="data-table">
                         <thead>
                             <tr>
                                 <th>Product Name</th>
@@ -628,15 +647,15 @@ export default function Purchases() {
                         <tbody>
                             {selectedInvoice.purchase_items?.map(it => (
                                 <tr key={it.id}>
-                                    <td>{getPurchaseItemDisplayName(it)}</td>
-                                    <td>{it.quantity}</td>
-                                    <td>₹{it.unit_price.toFixed(2)}</td>
-                                    <td>{it.gst_percent}%</td>
-                                    <td style={{ textAlign: 'right', fontWeight: 600 }}>₹{it.line_total.toFixed(2)}</td>
+                                    <td className="cell-title" data-label="Product Name">{getPurchaseItemDisplayName(it)}</td>
+                                    <td data-label="Qty">{it.quantity}</td>
+                                    <td data-label="Unit Price">₹{it.unit_price.toFixed(2)}</td>
+                                    <td data-label="GST%">{it.gst_percent}%</td>
+                                    <td className="cell-key" data-label="Total" style={{ textAlign: 'right', fontWeight: 600 }}>₹{it.line_total.toFixed(2)}</td>
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                    </table></div>
                     <div style={{ marginTop: '1rem', textAlign: 'right', fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                         Total Qty: {selectedInvoice.total_quantity ?? selectedInvoice.purchase_items?.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)}
                     </div>

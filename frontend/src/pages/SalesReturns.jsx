@@ -9,7 +9,7 @@ function getToday() {
 }
 
 function formatCurrency(value) {
-    return `Rs ${Number(value || 0).toFixed(2)}`;
+    return `₹${Number(value || 0).toFixed(2)}`;
 }
 
 function getApiErrorMessage(error, fallback) {
@@ -207,21 +207,21 @@ export default function SalesReturns() {
     };
 
     return (
-        <div style={{ display: 'grid', gap: '1rem' }}>
+        <div className="page-stack">
             <div>
                 <div className="page-header">
                     <div>
                         <h2 style={{ fontSize: '1.15rem', marginBottom: '0.2rem' }}>Sales Returns</h2>
                         <p style={{ color: 'var(--text-muted)' }}>Search a bill, review eligible items, and save the return.</p>
                     </div>
-                    <button className="btn btn-primary" onClick={saveReturn} disabled={saving || !selectedBill}>
+                    <button className="btn btn-primary hide-mobile" onClick={saveReturn} disabled={saving || !selectedBill}>
                         <Save size={14} /> {saving ? 'Saving...' : 'Save Return'}
                     </button>
                 </div>
                 <ModuleTabs tabs={salesTabs} />
             </div>
 
-            <div className="surface" style={{ padding: '1rem', display: 'grid', gap: '1rem' }}>
+            <div className="surface page-stack" style={{ padding: '1rem' }}>
                 <div className="form-group">
                     <label className="form-label">Search Bills</label>
                     <div style={{ position: 'relative' }}>
@@ -269,7 +269,7 @@ export default function SalesReturns() {
                     )}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 2fr) repeat(3, minmax(160px, 1fr))', gap: '1rem' }}>
+                <div className="form-grid form-grid--4">
                     <div className="form-group">
                         <label className="form-label">Bill</label>
                         <select value={selectedBillId} onChange={(event) => handleBillSelect(event.target.value)}>
@@ -301,7 +301,7 @@ export default function SalesReturns() {
                     </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '1rem' }}>
+                <div className="form-grid form-grid--2">
                     <div className="form-group">
                         <label className="form-label">Return Reason</label>
                         <textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Customer return reason, correction note, quality issue..." />
@@ -322,7 +322,7 @@ export default function SalesReturns() {
                 ) : (
                     <>
                         <div className="surface" style={{ padding: '1rem', background: 'var(--bg-elevated)' }}>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.85rem' }}>
+                            <div className="stat-grid">
                                 <div>
                                     <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Bill</p>
                                     <strong>{selectedBill.bill_number}</strong>
@@ -343,7 +343,7 @@ export default function SalesReturns() {
                         </div>
 
                         <div className="surface" style={{ overflow: 'hidden' }}>
-                            <table className="data-table">
+                            <div className="table-wrap"><table className="data-table">
                                 <thead>
                                     <tr>
                                         <th>Item</th>
@@ -363,11 +363,11 @@ export default function SalesReturns() {
                                         const remaining = Math.max(0, Number(item.quantity || 0) - returned);
                                         return (
                                             <tr key={item.id}>
-                                                <td>{item.product_name_snapshot || item.product?.product_name || `Item #${item.id}`}</td>
-                                                <td style={{ textAlign: 'right' }}>{item.quantity}</td>
-                                                <td style={{ textAlign: 'right' }}>{returned}</td>
-                                                <td style={{ textAlign: 'right', fontWeight: 700 }}>{remaining}</td>
-                                                <td style={{ textAlign: 'right' }}>
+                                                <td className="cell-title" data-label="Item">{item.product_name_snapshot || item.product?.product_name || `Item #${item.id}`}</td>
+                                                <td data-label="Sold" style={{ textAlign: 'right' }}>{item.quantity}</td>
+                                                <td data-label="Returned" style={{ textAlign: 'right' }}>{returned}</td>
+                                                <td data-label="Remaining" style={{ textAlign: 'right', fontWeight: 700 }}>{remaining}</td>
+                                                <td data-label="Qty to Return" style={{ textAlign: 'right' }}>
                                                     <input
                                                         type="number"
                                                         min={0}
@@ -377,7 +377,7 @@ export default function SalesReturns() {
                                                         style={{ width: 90, marginLeft: 'auto' }}
                                                     />
                                                 </td>
-                                                <td style={{ textAlign: 'right' }}>
+                                                <td data-label="Amount" style={{ textAlign: 'right' }}>
                                                     <input
                                                         type="number"
                                                         min={0}
@@ -387,21 +387,21 @@ export default function SalesReturns() {
                                                         style={{ width: 120, marginLeft: 'auto' }}
                                                     />
                                                 </td>
-                                                <td>
+                                                <td data-label="Stock Action">
                                                     <select value={row.stock_action || 'SELLABLE'} onChange={(event) => updateItemForm(item.id, { stock_action: event.target.value })}>
                                                         <option value="SELLABLE">Sellable</option>
                                                         <option value="DAMAGED">Damaged</option>
                                                         <option value="NON_SELLABLE">Non-sellable</option>
                                                     </select>
                                                 </td>
-                                                <td>
+                                                <td data-label="Item Reason">
                                                     <input value={row.reason || ''} onChange={(event) => updateItemForm(item.id, { reason: event.target.value })} placeholder="Optional line reason" />
                                                 </td>
                                             </tr>
                                         );
                                     })}
                                 </tbody>
-                            </table>
+                            </table></div>
                         </div>
                     </>
                 )}
@@ -418,7 +418,7 @@ export default function SalesReturns() {
                             <span style={{ color: 'var(--text-muted)' }}>Returns created against bills will appear here.</span>
                         </div>
                     ) : (
-                        <table className="data-table">
+                        <div className="table-wrap"><table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Return No.</th>
@@ -432,19 +432,31 @@ export default function SalesReturns() {
                             <tbody>
                                 {salesReturns.map((entry) => (
                                     <tr key={entry.id}>
-                                        <td style={{ fontWeight: 600 }}>{entry.return_number || `SR-${entry.id}`}</td>
-                                        <td>{new Date(entry.return_date).toLocaleDateString('en-IN')}</td>
-                                        <td>{entry.bill_id ? `Bill #${entry.bill_id}` : '—'}</td>
-                                        <td>{entry.settlement_type}</td>
-                                        <td>{entry.status}</td>
-                                        <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(entry.total_amount)}</td>
+                                        <td className="cell-title" data-label="Return No." style={{ fontWeight: 600 }}>{entry.return_number || `SR-${entry.id}`}</td>
+                                        <td data-label="Date">{new Date(entry.return_date).toLocaleDateString('en-IN')}</td>
+                                        <td data-label="Bill">{entry.bill_id ? `Bill #${entry.bill_id}` : '—'}</td>
+                                        <td data-label="Settlement">{entry.settlement_type}</td>
+                                        <td data-label="Status">{entry.status}</td>
+                                        <td className="cell-key" data-label="Amount" style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(entry.total_amount)}</td>
                                     </tr>
                                 ))}
                             </tbody>
-                        </table>
+                        </table></div>
                     )}
                 </div>
             </div>
+
+            {selectedBill && (
+                <div className="mobile-save-bar">
+                    <div>
+                        <span>Return against</span>
+                        <strong>{selectedBill.bill_number}</strong>
+                    </div>
+                    <button type="button" className="btn btn-primary" onClick={saveReturn} disabled={saving}>
+                        <Save size={17} /> {saving ? 'Saving...' : 'Save Return'}
+                    </button>
+                </div>
+            )}
         </div>
     );
 }

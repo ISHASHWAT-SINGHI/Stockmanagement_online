@@ -1,6 +1,7 @@
 import './index.css'
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ToastProvider } from './hooks/useToast';
+import Toast from './components/Toast';
 import MainLayout from './layouts/MainLayout';
 import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
@@ -57,6 +58,7 @@ function App() {
           </Route>
         </Routes>
       </Router>
+      <Toast />
     </ToastProvider>
   );
 }

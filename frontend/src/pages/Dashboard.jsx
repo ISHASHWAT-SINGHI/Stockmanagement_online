@@ -1,16 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Package, Users, Truck, ShoppingCart, AlertTriangle, TrendingUp } from 'lucide-react';
+import { Package, Users, Truck, ShoppingCart, AlertTriangle, TrendingUp, Plus } from 'lucide-react';
 import { getDashboardSummary, getProducts, getSales } from '../api';
 import { useKeyboardShortcut } from '../hooks/useKeyboard';
 
 function StatCard({ title, value, icon: Icon, color, onClick, shortcut }) {
     return (
-        <div
-            className="stat-card"
-            onClick={onClick}
-            style={{ cursor: onClick ? 'pointer' : 'default' }}
-        >
+        <button type="button" className="stat-card" onClick={onClick}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                 <div>
                     <p style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-muted)', marginBottom: '0.4rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{title}</p>
@@ -27,7 +23,7 @@ function StatCard({ title, value, icon: Icon, color, onClick, shortcut }) {
                 </div>
             </div>
             {shortcut && <div style={{ marginTop: '0.75rem' }}><kbd className="kbd">Alt+{shortcut}</kbd></div>}
-        </div>
+        </button>
     );
 }
 
@@ -58,15 +54,21 @@ export default function Dashboard() {
 
     return (
         <div>
+            <div className="quick-actions">
+                <button type="button" className="btn btn-primary" onClick={() => navigate('/sales')}><ShoppingCart size={17} /> New Bill</button>
+                <button type="button" className="btn btn-ghost" onClick={() => navigate('/purchases')}><Truck size={17} /> New Purchase</button>
+                <button type="button" className="btn btn-ghost" onClick={() => navigate('/products', { state: { openAdd: true } })}><Plus size={17} /> Add Product</button>
+            </div>
+
             {/* Stat Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+            <div className="stat-grid dashboard-stats">
                 <StatCard title="Products" value={stats.products} icon={Package} color="#6366f1" onClick={() => navigate('/products')} shortcut="2" />
-                <StatCard title="Sales" value={stats.sales} icon={ShoppingCart} color="#10b981" onClick={() => navigate('/sales')} shortcut="3" />
+                <StatCard title="Sales" value={stats.sales} icon={ShoppingCart} color="#10b981" onClick={() => navigate('/sales/history')} shortcut="3" />
                 <StatCard title="Purchases" value={stats.purchases} icon={Truck} color="#f59e0b" onClick={() => navigate('/purchases')} shortcut="4" />
                 <StatCard title="Customers" value={stats.customers} icon={Users} color="#3b82f6" onClick={() => navigate('/contacts')} shortcut="5" />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: '1rem' }}>
+            <div className="split-layout">
                 {/* Low Stock Alert */}
                 <div className="surface" style={{ overflow: 'hidden' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '1rem 1.25rem', borderBottom: '1px solid var(--border)' }}>
@@ -80,7 +82,7 @@ export default function Dashboard() {
                             <span>All products are well stocked</span>
                         </div>
                     ) : (
-                        <table className="data-table">
+                        <div className="table-wrap"><table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Product</th>
@@ -91,9 +93,9 @@ export default function Dashboard() {
                             <tbody>
                                 {lowStock.map(p => (
                                     <tr key={p.id} onClick={() => navigate('/products')} style={{ cursor: 'pointer' }}>
-                                        <td>{p.product_name}</td>
-                                        <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{p.brand_name || '—'}</td>
-                                        <td style={{ textAlign: 'right' }}>
+                                        <td className="cell-title" data-label="Product">{p.product_name}</td>
+                                        <td data-label="Brand" style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{p.brand_name || '—'}</td>
+                                        <td className="cell-key" data-label="Stock" style={{ textAlign: 'right' }}>
                                             <span className={`badge ${p.current_stock === 0 ? 'badge-danger' : 'badge-warning'}`}>
                                                 {p.current_stock}
                                             </span>
@@ -101,7 +103,7 @@ export default function Dashboard() {
                                     </tr>
                                 ))}
                             </tbody>
-                        </table>
+                        </table></div>
                     )}
                 </div>
 
@@ -117,7 +119,7 @@ export default function Dashboard() {
                             <span>No sales recorded yet</span>
                         </div>
                     ) : (
-                        <table className="data-table">
+                        <div className="table-wrap"><table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Bill No.</th>
@@ -127,20 +129,20 @@ export default function Dashboard() {
                             </thead>
                             <tbody>
                                 {recentSales.map(s => (
-                                    <tr key={s.id} onClick={() => navigate('/sales')} style={{ cursor: 'pointer' }}>
-                                        <td style={{ fontWeight: 500 }}>{s.bill_number}</td>
-                                        <td>
+                                    <tr key={s.id} onClick={() => navigate('/sales/history')} style={{ cursor: 'pointer' }}>
+                                        <td className="cell-title" data-label="Bill No." style={{ fontWeight: 500 }}>{s.bill_number}</td>
+                                        <td data-label="Status">
                                             <span className={`badge ${s.payment_status === 'Paid' ? 'badge-success' : s.payment_status === 'Partial' ? 'badge-warning' : 'badge-muted'}`}>
                                                 {s.payment_status}
                                             </span>
                                         </td>
-                                        <td style={{ textAlign: 'right', fontWeight: 600, color: 'var(--success)' }}>
+                                        <td className="cell-key" data-label="Total" style={{ textAlign: 'right', fontWeight: 600, color: 'var(--success)' }}>
                                             ₹{s.grand_total?.toFixed(2)}
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
-                        </table>
+                        </table></div>
                     )}
                 </div>
             </div>

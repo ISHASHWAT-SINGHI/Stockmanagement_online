@@ -19,7 +19,7 @@ function getToday() {
 }
 
 function formatCurrency(value) {
-    return `Rs ${Number(value || 0).toFixed(2)}`;
+    return `₹${Number(value || 0).toFixed(2)}`;
 }
 
 function getApiErrorMessage(error, fallback) {
@@ -269,7 +269,7 @@ export default function StockReturns() {
     };
 
     return (
-        <div style={{ display: 'grid', gap: '1rem' }}>
+        <div className="page-stack">
             <div>
                 <div className="page-header">
                     <div>
@@ -283,8 +283,8 @@ export default function StockReturns() {
 
             {tab === 'returns' ? (
                 <>
-                    <div className="surface" style={{ padding: '1rem', display: 'grid', gap: '1rem' }}>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 2fr) repeat(3, minmax(160px, 1fr))', gap: '1rem' }}>
+                    <div className="surface page-stack" style={{ padding: '1rem' }}>
+                        <div className="form-grid form-grid--4">
                             <div className="form-group">
                                 <label className="form-label">Supplier</label>
                                 <select value={returnForm.supplier_id} onChange={(event) => setReturnForm((current) => ({ ...current, supplier_id: event.target.value }))}>
@@ -311,7 +311,7 @@ export default function StockReturns() {
                             </div>
                         </div>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '1rem' }}>
+                        <div className="form-grid form-grid--2">
                             <div className="form-group">
                                 <label className="form-label">Reason</label>
                                 <textarea rows={3} value={returnForm.reason} onChange={(event) => setReturnForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Damage, expiry, wrong item, excess stock..." />
@@ -322,7 +322,7 @@ export default function StockReturns() {
                             </div>
                         </div>
 
-                        <div style={{ display: 'grid', gap: '0.9rem' }}>
+                        <div className="page-stack">
                             {returnForm.items.map((item, index) => (
                                 <div key={index} style={{ border: '1px solid var(--border)', borderRadius: 14, padding: '1rem', background: 'var(--bg-elevated)', display: 'grid', gap: '0.9rem' }}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -330,7 +330,7 @@ export default function StockReturns() {
                                         <button className="btn btn-ghost btn-sm" onClick={() => removeReturnItem(index)} disabled={returnForm.items.length === 1}>Remove</button>
                                     </div>
 
-                                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 1.5fr) minmax(220px, 1fr)', gap: '1rem' }}>
+                                    <div className="form-grid form-grid--2">
                                         <div className="form-group">
                                             <label className="form-label">Product</label>
                                             <select
@@ -362,7 +362,7 @@ export default function StockReturns() {
                                         </div>
                                     </div>
 
-                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(160px, 1fr))', gap: '1rem' }}>
+                                    <div className="form-grid form-grid--3">
                                         <div className="form-group">
                                             <label className="form-label">Source</label>
                                             <select value={item.stock_source} onChange={(event) => updateReturnItem(index, { stock_source: event.target.value })}>
@@ -400,7 +400,7 @@ export default function StockReturns() {
                             {returnForm.items.every((item) => !item.product_id && !item.quantity && !item.amount && !item.reason) ? (
                                 <div className="empty-state" style={{ minHeight: 120 }}><PackageX size={30} /><span>No items added yet</span></div>
                             ) : (
-                                <table className="data-table">
+                                <div className="table-wrap"><table className="data-table">
                                     <thead>
                                         <tr>
                                             <th>Product</th>
@@ -416,16 +416,16 @@ export default function StockReturns() {
                                             const batch = (batchOptions[index] || []).find((entry) => String(entry.id) === String(item.stock_batch_id));
                                             return (
                                                 <tr key={`summary-${index}`}>
-                                                    <td>{product ? [product.brand_name, product.product_name].filter(Boolean).join(' ') : '—'}</td>
-                                                    <td>{batch ? (batch.batch_number || `Batch #${batch.id}`) : '—'}</td>
-                                                    <td>{item.stock_source === 'NON_SELLABLE' ? 'Non-sellable' : 'Sellable'}</td>
-                                                    <td style={{ textAlign: 'right' }}>{item.quantity || '—'}</td>
-                                                    <td style={{ textAlign: 'right' }}>{item.amount ? formatCurrency(item.amount) : '—'}</td>
+                                                    <td className="cell-title" data-label="Product">{product ? [product.brand_name, product.product_name].filter(Boolean).join(' ') : '—'}</td>
+                                                    <td data-label="Batch">{batch ? (batch.batch_number || `Batch #${batch.id}`) : '—'}</td>
+                                                    <td data-label="Source">{item.stock_source === 'NON_SELLABLE' ? 'Non-sellable' : 'Sellable'}</td>
+                                                    <td data-label="Qty" style={{ textAlign: 'right' }}>{item.quantity || '—'}</td>
+                                                    <td className="cell-key" data-label="Amount" style={{ textAlign: 'right' }}>{item.amount ? formatCurrency(item.amount) : '—'}</td>
                                                 </tr>
                                             );
                                         })}
                                     </tbody>
-                                </table>
+                                </table></div>
                             )}
                         </div>
                     </div>
@@ -438,7 +438,7 @@ export default function StockReturns() {
                         ) : stockReturns.length === 0 ? (
                             <div className="empty-state"><Truck size={34} /><span>No supplier stock returns yet</span></div>
                         ) : (
-                            <table className="data-table">
+                            <div className="table-wrap"><table className="data-table">
                                 <thead>
                                     <tr>
                                         <th>Return No.</th>
@@ -452,10 +452,10 @@ export default function StockReturns() {
                                 <tbody>
                                     {stockReturns.map((entry) => (
                                         <tr key={entry.id}>
-                                            <td style={{ fontWeight: 600 }}>{entry.return_number || `STR-${entry.id}`}</td>
-                                            <td>{new Date(entry.return_date).toLocaleDateString('en-IN')}</td>
-                                            <td>{suppliers.find((supplier) => supplier.id === entry.supplier_id)?.company_name || `Supplier #${entry.supplier_id}`}</td>
-                                            <td>
+                                            <td className="cell-title" data-label="Return No." style={{ fontWeight: 600 }}>{entry.return_number || `STR-${entry.id}`}</td>
+                                            <td data-label="Date">{new Date(entry.return_date).toLocaleDateString('en-IN')}</td>
+                                            <td data-label="Supplier">{suppliers.find((supplier) => supplier.id === entry.supplier_id)?.company_name || `Supplier #${entry.supplier_id}`}</td>
+                                            <td data-label="Status">
                                                 <select value={entry.status} onChange={(event) => updateReturnStatus(entry.id, event.target.value)}>
                                                     <option value="Pending">Pending</option>
                                                     <option value="Sent">Sent</option>
@@ -463,19 +463,19 @@ export default function StockReturns() {
                                                     <option value="Rejected">Rejected</option>
                                                 </select>
                                             </td>
-                                            <td>{entry.reason}</td>
-                                            <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(entry.credit_amount)}</td>
+                                            <td data-label="Reason">{entry.reason}</td>
+                                            <td className="cell-key" data-label="Credit" style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(entry.credit_amount)}</td>
                                         </tr>
                                     ))}
                                 </tbody>
-                            </table>
+                            </table></div>
                         )}
                     </div>
                 </>
             ) : tab === 'damage' ? (
                 <>
-                    <div className="surface" style={{ padding: '1rem', display: 'grid', gap: '1rem' }}>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(180px, 1fr))', gap: '1rem' }}>
+                    <div className="surface page-stack" style={{ padding: '1rem' }}>
+                        <div className="form-grid form-grid--3">
                             <div className="form-group">
                                 <label className="form-label">Product</label>
                                 <select
@@ -517,7 +517,7 @@ export default function StockReturns() {
                             </div>
                         </div>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(180px, 1fr))', gap: '1rem' }}>
+                        <div className="form-grid form-grid--3">
                             <div className="form-group">
                                 <label className="form-label">Quantity</label>
                                 <input type="number" min={0} value={adjustmentForm.quantity} onChange={(event) => setAdjustmentForm((current) => ({ ...current, quantity: event.target.value }))} />
@@ -551,7 +551,7 @@ export default function StockReturns() {
                         ) : stockAdjustments.length === 0 ? (
                             <div className="empty-state"><AlertTriangle size={34} /><span>No damage or expiry adjustments yet</span></div>
                         ) : (
-                            <table className="data-table">
+                            <div className="table-wrap"><table className="data-table">
                                 <thead>
                                     <tr>
                                         <th>Date</th>
@@ -565,21 +565,21 @@ export default function StockReturns() {
                                 <tbody>
                                     {stockAdjustments.map((entry) => (
                                         <tr key={entry.id}>
-                                            <td>{new Date(entry.created_at).toLocaleDateString('en-IN')}</td>
-                                            <td>{products.find((product) => product.id === entry.product_id)?.product_name || `Product #${entry.product_id}`}</td>
-                                            <td>{entry.adjustment_type}</td>
-                                            <td>{entry.reason || '—'}</td>
-                                            <td>{entry.final_action || 'Adjusted'}</td>
-                                            <td style={{ textAlign: 'right', fontWeight: 600 }}>{entry.quantity}</td>
+                                            <td data-label="Date">{new Date(entry.created_at).toLocaleDateString('en-IN')}</td>
+                                            <td className="cell-title" data-label="Product">{products.find((product) => product.id === entry.product_id)?.product_name || `Product #${entry.product_id}`}</td>
+                                            <td data-label="Type">{entry.adjustment_type}</td>
+                                            <td data-label="Reason">{entry.reason || '—'}</td>
+                                            <td data-label="Final Action">{entry.final_action || 'Adjusted'}</td>
+                                            <td className="cell-key" data-label="Qty" style={{ textAlign: 'right', fontWeight: 600 }}>{entry.quantity}</td>
                                         </tr>
                                     ))}
                                 </tbody>
-                            </table>
+                            </table></div>
                         )}
                     </div>
                 </>
             ) : (
-                <div className="entry-layout" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' }}>
+                <div className="split-layout">
                     <div className="surface" style={{ overflow: 'hidden' }}>
                         <div style={{ padding: '1rem', borderBottom: '1px solid var(--border)' }}>
                             <p style={{ fontWeight: 700 }}>Supplier Return History</p>
@@ -587,7 +587,7 @@ export default function StockReturns() {
                         {stockReturns.length === 0 ? (
                             <div className="empty-state" style={{ minHeight: 180 }}><Truck size={34} /><span>No supplier stock returns yet</span></div>
                         ) : (
-                            <table className="data-table">
+                            <div className="table-wrap"><table className="data-table">
                                 <thead>
                                     <tr>
                                         <th>Return No.</th>
@@ -600,15 +600,15 @@ export default function StockReturns() {
                                 <tbody>
                                     {stockReturns.map((entry) => (
                                         <tr key={`history-${entry.id}`}>
-                                            <td style={{ fontWeight: 600 }}>{entry.return_number || `STR-${entry.id}`}</td>
-                                            <td>{new Date(entry.return_date).toLocaleDateString('en-IN')}</td>
-                                            <td><span className="badge badge-muted">{entry.status}</span></td>
-                                            <td>{entry.reason}</td>
-                                            <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(entry.credit_amount)}</td>
+                                            <td className="cell-title" data-label="Return No." style={{ fontWeight: 600 }}>{entry.return_number || `STR-${entry.id}`}</td>
+                                            <td data-label="Date">{new Date(entry.return_date).toLocaleDateString('en-IN')}</td>
+                                            <td data-label="Status"><span className="badge badge-muted">{entry.status}</span></td>
+                                            <td data-label="Reason">{entry.reason}</td>
+                                            <td className="cell-key" data-label="Credit" style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(entry.credit_amount)}</td>
                                         </tr>
                                     ))}
                                 </tbody>
-                            </table>
+                            </table></div>
                         )}
                     </div>
                     <div className="surface" style={{ overflow: 'hidden' }}>
@@ -618,7 +618,7 @@ export default function StockReturns() {
                         {stockAdjustments.length === 0 ? (
                             <div className="empty-state" style={{ minHeight: 180 }}><AlertTriangle size={34} /><span>No damage or expiry entries yet</span></div>
                         ) : (
-                            <table className="data-table">
+                            <div className="table-wrap"><table className="data-table">
                                 <thead>
                                     <tr>
                                         <th>Product</th>
@@ -631,15 +631,15 @@ export default function StockReturns() {
                                 <tbody>
                                     {stockAdjustments.map((entry) => (
                                         <tr key={`adjustment-${entry.id}`}>
-                                            <td>{products.find((product) => product.id === entry.product_id)?.product_name || `Product #${entry.product_id}`}</td>
-                                            <td>{entry.adjustment_type}</td>
-                                            <td>{entry.quantity}</td>
-                                            <td>{entry.final_action || 'Adjusted'}</td>
-                                            <td>{new Date(entry.created_at).toLocaleDateString('en-IN')}</td>
+                                            <td className="cell-title" data-label="Product">{products.find((product) => product.id === entry.product_id)?.product_name || `Product #${entry.product_id}`}</td>
+                                            <td data-label="Type">{entry.adjustment_type}</td>
+                                            <td data-label="Qty">{entry.quantity}</td>
+                                            <td data-label="Final Action">{entry.final_action || 'Adjusted'}</td>
+                                            <td data-label="Date">{new Date(entry.created_at).toLocaleDateString('en-IN')}</td>
                                         </tr>
                                     ))}
                                 </tbody>
-                            </table>
+                            </table></div>
                         )}
                     </div>
                 </div>
