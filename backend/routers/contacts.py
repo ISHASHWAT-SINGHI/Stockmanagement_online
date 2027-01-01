@@ -20,7 +20,11 @@ router = APIRouter(prefix="/api/v1", tags=["contacts"], dependencies=[Depends(ge
 @router.get("/suppliers", response_model=List[schemas.SupplierResponse])
 async def get_suppliers(skip: int = 0, limit: int = 200, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
-        select(models.Supplier).where(models.Supplier.is_deleted == False).offset(skip).limit(limit)
+        select(models.Supplier)
+        .where(models.Supplier.is_deleted == False)
+        .order_by(models.Supplier.company_name, models.Supplier.id)
+        .offset(skip)
+        .limit(limit)
     )
     return result.scalars().all()
 
@@ -157,7 +161,11 @@ async def delete_supplier(supplier_id: int, db: AsyncSession = Depends(get_db)):
 @router.get("/customers", response_model=List[schemas.CustomerResponse])
 async def get_customers(skip: int = 0, limit: int = 200, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
-        select(models.Customer).where(models.Customer.is_deleted == False).offset(skip).limit(limit)
+        select(models.Customer)
+        .where(models.Customer.is_deleted == False)
+        .order_by(models.Customer.name, models.Customer.id)
+        .offset(skip)
+        .limit(limit)
     )
     return result.scalars().all()
 

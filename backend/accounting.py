@@ -202,6 +202,7 @@ def compute_sales_return_financials(
     total_amount = clamp_money(total_return_amount)
     outstanding = clamp_money(current_outstanding_amount)
     applied_outstanding = min(total_amount, outstanding)
+
     remaining = round(max(total_amount - applied_outstanding, 0.0), 2)
 
     if settlement_type == "No Refund":

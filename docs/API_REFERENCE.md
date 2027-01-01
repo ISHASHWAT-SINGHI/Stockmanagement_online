@@ -27,9 +27,9 @@ Base URL: the backend origin (`http://127.0.0.1:8000` locally). FastAPI also ser
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/products` | Query: `skip` (0), `limit` (200), `include_archived` (false), `search` (matches name/brand/category), `brand`, `category`, `stock_status` (`in_stock` / `low_stock` / `out_of_stock`), `gst_rate`, `sort_by` (`name_asc`, `name_desc`, `stock_asc`, `stock_desc`, `price_asc`, `price_desc`, `recently_added`, `recently_updated`). Low stock = `0 < stock ≤ min_stock_level`, or `≤ 5` when no minimum is set. `price_*` sorts by `tax_rate`. |
-| POST | `/products` | `{brand_name?, product_name, packing_type="Unit", units_per_pack=1, current_stock=0}` |
+| POST | `/products` | `{brand_name?, product_name, packing_type="Unit", units_per_pack=1, category?, tax_rate?, min_stock_level?}`. Stock is not accepted; it starts at 0. |
 | GET | `/products/{id}` | |
-| PUT | `/products/{id}` | Same body as POST. Replaces **all** fields, including `current_stock`. |
+| PUT | `/products/{id}` | Same body as POST. Stock cannot be changed here. |
 | DELETE | `/products/{id}` | Always 400: products cannot be deleted, only archived. |
 | POST | `/products/{id}/archive` | 400 if `current_stock > 0`. |
 | POST | `/products/{id}/unarchive` | |
@@ -78,7 +78,7 @@ Stock adjustment behavior:
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/purchase-invoices` | `skip`, `limit` (100). Includes `total_quantity`. No explicit ordering. |
+| GET | `/purchase-invoices` | `skip`, `limit` (100), `search` (invoice number, supplier), `date_from`, `date_to`. Newest first. Includes `total_quantity`. |
 | POST | `/purchase-invoices` | See below. |
 | GET | `/purchase-invoices/{id}` | Includes `purchase_items` with nested `product`. |
 
@@ -104,7 +104,7 @@ Stock adjustment behavior:
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/sales` | `skip`, `limit` (100). Newest first. Includes `customer` and `total_quantity`. |
+| GET | `/sales` | `skip`, `limit` (100), `search` (bill number, customer name, phone), `payment` (`paid` / `unpaid`), `date_from`, `date_to`. Newest first. Includes `customer` and `total_quantity`. |
 | POST | `/sales` | Create a bill. See below. |
 | GET | `/sales/{id}` | Detail: `sales_items` (with `product`, `batch_allocations`), `customer`, `payment_transactions`. |
 | PUT | `/sales/{id}` | Replace a bill (same body as POST). Creates a new revision. 400 if the bill has follow-up payments or the date moves to another financial year. |
@@ -210,5 +210,6 @@ Stock adjustment behavior:
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/reports/summary` | `{products, customers, sales, purchases, total_revenue}`. Counts of non-deleted rows; revenue = Σ `grand_total`. |
+| GET | `/reports/sales-by-day` | `end_date` (required), `days` (7, max 90). `[{date, total, bills}]`, one entry per day; days without bills are zero. |
 | GET | `/settings/business` | The singleton settings row (created with defaults if missing). |
 | PUT | `/settings/business` | Full replacement of all settings fields. Fields left out are reset to schema defaults. |

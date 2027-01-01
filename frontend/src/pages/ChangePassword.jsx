@@ -88,8 +88,8 @@ export default function ChangePassword() {
     };
 
     return (
-        <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-base)' }}>
-            <div className="surface" style={{ padding: '2.5rem', width: '100%', maxWidth: '420px', textAlign: 'center' }}>
+        <div className="auth-page">
+            <div className="surface auth-card">
                 <div style={{ display: 'inline-flex', padding: '1rem', background: 'var(--bg-elevated)', borderRadius: '50%', marginBottom: '1.5rem', border: '1px solid var(--danger)' }}>
                     <ShieldAlert size={32} color="var(--danger)" />
                 </div>

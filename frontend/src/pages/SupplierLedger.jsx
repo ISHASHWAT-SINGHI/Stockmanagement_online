@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
-import { BookMarked, CreditCard, Save, Truck } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BookMarked, CreditCard, Save, Truck, Search } from 'lucide-react';
 import { createSupplierPayment, getAccountingSummary, getSupplierLedger, getSupplierLedgerOverview } from '../api';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useToast } from '../hooks/useToast';
+import { formatCurrency } from '../utils/format';
 import ModuleTabs from '../components/ModuleTabs';
-
-function formatCurrency(value) {
-    return `Rs ${Number(value || 0).toFixed(2)}`;
-}
 
 function getApiErrorMessage(error, fallback) {
     const message = error?.response?.data?.detail || error?.message || fallback;
@@ -22,8 +20,10 @@ const accountingTabs = [
 ];
 
 export default function SupplierLedger() {
+    const detailRef = useRef(null);
     const { addToast } = useToast();
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim());
     const [loading, setLoading] = useState(true);
     const [detailLoading, setDetailLoading] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -33,13 +33,17 @@ export default function SupplierLedger() {
     const [selectedLedger, setSelectedLedger] = useState(null);
     const [paymentForm, setPaymentForm] = useState({ amount: '', payment_mode: 'Cash', notes: '', reference_number: '' });
 
+    const overviewRequestRef = useRef(0);
+
     const loadOverview = async () => {
+        const requestId = ++overviewRequestRef.current;
         setLoading(true);
         try {
             const [overviewResponse, summaryResponse] = await Promise.all([
-                getSupplierLedgerOverview({ search: searchQuery || undefined, limit: 200 }),
+                getSupplierLedgerOverview({ search: search || undefined, limit: 1000 }),
                 getAccountingSummary(),
             ]);
+            if (requestId !== overviewRequestRef.current) return; // a newer search replaced this one
             setRows(overviewResponse.data.items || []);
             setSummary(summaryResponse.data);
             setSelectedSupplierId((current) => {
@@ -55,7 +59,7 @@ export default function SupplierLedger() {
 
     useEffect(() => {
         loadOverview();
-    }, [searchQuery]);
+    }, [search]);
 
     useEffect(() => {
         if (!selectedSupplierId) {
@@ -116,18 +120,17 @@ export default function SupplierLedger() {
         }
     };
 
+    const selectSupplier = (id) => {
+        setSelectedSupplierId(id);
+        // On small screens the details sit below the list, so move to them.
+        if (window.matchMedia('(max-width: 1023px)').matches) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
     return (
-        <div style={{ display: 'grid', gap: '1rem' }}>
+        <div className="page-stack">
             <ModuleTabs tabs={accountingTabs} />
 
-            <div className="surface" style={{ padding: '1rem' }}>
-                <div className="form-group" style={{ maxWidth: 360 }}>
-                    <label className="form-label">Search Suppliers</label>
-                    <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search by name, phone, or GST" />
-                </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+            <div className="stat-grid">
                 {[
                     ['Customer Receivable', summary.total_customer_receivable, 'var(--danger)'],
                     ['Supplier Payable', summary.total_supplier_payable, 'var(--warning)'],
@@ -140,16 +143,21 @@ export default function SupplierLedger() {
                 ))}
             </div>
 
-            <div className="entry-layout" style={{ gridTemplateColumns: 'minmax(0, 1.3fr) minmax(340px, 0.95fr)' }}>
-                <div className="surface" style={{ overflow: 'hidden' }}>
-                    {loading ? (
+            <div className="search-field">
+                <Search size={16} />
+                <input type="search" aria-label="Search suppliers" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search suppliers by name, phone, or GST" />
+            </div>
+
+            <div className="split-layout split-layout--wide-left">
+                <div className="surface ledger-list">
+                    {loading && rows.length === 0 ? (
                         <div style={{ padding: '1.2rem' }}>
                             {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
                         </div>
                     ) : rows.length === 0 ? (
                         <div className="empty-state"><Truck size={34} /><span>No suppliers found</span></div>
                     ) : (
-                        <table className="data-table">
+                        <div className="table-wrap"><table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Supplier</th>
@@ -164,26 +172,26 @@ export default function SupplierLedger() {
                                 {rows.map((supplier) => {
                                     const isSelected = selectedSupplierId === supplier.supplier_id;
                                     return (
-                                        <tr key={supplier.supplier_id} onClick={() => setSelectedSupplierId(supplier.supplier_id)} style={{ cursor: 'pointer' }}>
-                                            <td style={{ fontWeight: isSelected ? 700 : 500, color: isSelected ? 'var(--brand)' : undefined }}>{supplier.company_name}</td>
-                                            <td>{supplier.phone || '—'}</td>
-                                            <td style={{ textAlign: 'right' }}>{formatCurrency(supplier.total_purchases || 0)}</td>
-                                            <td style={{ textAlign: 'right', color: 'var(--success)' }}>{formatCurrency(supplier.total_paid || 0)}</td>
-                                            <td style={{ textAlign: 'right', color: 'var(--warning)' }}>{formatCurrency(supplier.total_returns || 0)}</td>
-                                            <td style={{ textAlign: 'right', color: (supplier.outstanding_balance || 0) > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>{formatCurrency(supplier.outstanding_balance || 0)}</td>
+                                        <tr key={supplier.supplier_id} className={isSelected ? 'is-selected' : undefined} onClick={() => selectSupplier(supplier.supplier_id)} style={{ cursor: 'pointer' }}>
+                                            <td className="cell-title" data-label="Supplier" style={{ fontWeight: isSelected ? 700 : 500, color: isSelected ? 'var(--brand)' : undefined }}>{supplier.company_name}</td>
+                                            <td data-label="Phone">{supplier.phone || '—'}</td>
+                                            <td data-label="Purchases" style={{ textAlign: 'right' }}>{formatCurrency(supplier.total_purchases || 0)}</td>
+                                            <td data-label="Paid" style={{ textAlign: 'right', color: 'var(--success)' }}>{formatCurrency(supplier.total_paid || 0)}</td>
+                                            <td data-label="Returns" style={{ textAlign: 'right', color: 'var(--warning)' }}>{formatCurrency(supplier.total_returns || 0)}</td>
+                                            <td className="cell-key" data-label="Outstanding" style={{ textAlign: 'right', color: (supplier.outstanding_balance || 0) > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>{formatCurrency(supplier.outstanding_balance || 0)}</td>
                                         </tr>
                                     );
                                 })}
                             </tbody>
-                        </table>
+                        </table></div>
                     )}
                 </div>
 
-                <div style={{ display: 'grid', gap: '1rem' }}>
+                <div className="ledger-detail" ref={detailRef}>
                     <div className="surface" style={{ padding: '1rem' }}>
                         <p style={{ fontWeight: 700, marginBottom: '0.25rem' }}>{selectedSupplier?.company_name || 'Supplier Ledger'}</p>
                         <p style={{ color: 'var(--text-muted)', marginBottom: '1rem' }}>{selectedSupplier?.phone || 'No phone number recorded'}</p>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem' }}>
+                        <div className="stat-grid stat-grid--pair">
                             {[
                                 ['Total Purchases', selectedSupplier?.total_purchases || 0, 'var(--info)'],
                                 ['Total Paid', selectedSupplier?.total_paid || 0, 'var(--success)'],
@@ -203,7 +211,7 @@ export default function SupplierLedger() {
                             <CreditCard size={16} color="var(--text-muted)" />
                             <p style={{ fontWeight: 600 }}>Record Supplier Payment</p>
                         </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem' }}>
+                        <div className="form-grid form-grid--2">
                             <div className="form-group">
                                 <label className="form-label">Amount</label>
                                 <input type="number" min={0} step={0.01} value={paymentForm.amount} onChange={(event) => setPaymentForm((current) => ({ ...current, amount: event.target.value }))} />
@@ -218,7 +226,7 @@ export default function SupplierLedger() {
                                 </select>
                             </div>
                         </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem' }}>
+                        <div className="form-grid form-grid--2">
                             <div className="form-group">
                                 <label className="form-label">Reference</label>
                                 <input value={paymentForm.reference_number} onChange={(event) => setPaymentForm((current) => ({ ...current, reference_number: event.target.value }))} placeholder="Optional ref." />
@@ -243,7 +251,7 @@ export default function SupplierLedger() {
                             <div className="empty-state" style={{ minHeight: 160 }}><BookMarked size={30} /><span>No purchase invoices for this supplier</span></div>
                         ) : (
                             <div style={{ maxHeight: 220, overflowY: 'auto' }} className="scrollbar">
-                                <table className="data-table">
+                                <div className="table-wrap"><table className="data-table">
                                     <thead>
                                         <tr>
                                             <th>Invoice</th>
@@ -254,13 +262,13 @@ export default function SupplierLedger() {
                                     <tbody>
                                         {selectedLedger.invoices.map((invoice) => (
                                             <tr key={invoice.id}>
-                                                <td>{invoice.invoice_number}</td>
-                                                <td>{new Date(invoice.invoice_date).toLocaleDateString('en-IN')}</td>
-                                                <td style={{ textAlign: 'right' }}>{formatCurrency(invoice.total_amount)}</td>
+                                                <td className="cell-title" data-label="Invoice">{invoice.invoice_number}</td>
+                                                <td data-label="Date">{new Date(invoice.invoice_date).toLocaleDateString('en-IN')}</td>
+                                                <td className="cell-key" data-label="Amount" style={{ textAlign: 'right' }}>{formatCurrency(invoice.total_amount)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
-                                </table>
+                                </table></div>
                             </div>
                         )}
                     </div>

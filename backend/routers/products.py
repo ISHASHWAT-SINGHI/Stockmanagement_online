@@ -99,6 +99,22 @@ async def create_product(product: schemas.ProductCreate, db: AsyncSession = Depe
     return db_product
 
 
+@router.get("/products/filters", response_model=schemas.ProductFilterOptionsResponse)
+async def get_product_filters(include_archived: bool = False, db: AsyncSession = Depends(get_db)):
+    """Distinct values for the filter dropdowns, across all products rather than one page."""
+    query = select(models.Product.brand_name, models.Product.category, models.Product.tax_rate).where(
+        models.Product.is_deleted == False
+    )
+    if not include_archived:
+        query = query.where(models.Product.is_archived == False)
+    rows = (await db.execute(query.distinct())).all()
+    return {
+        "brands": sorted({row.brand_name for row in rows if row.brand_name}),
+        "categories": sorted({row.category for row in rows if row.category}),
+        "gst_rates": sorted({row.tax_rate for row in rows if row.tax_rate is not None}),
+    }
+
+
 @router.get("/products/{product_id}", response_model=schemas.ProductResponse)
 async def get_product(product_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
@@ -111,14 +127,14 @@ async def get_product(product_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.put("/products/{product_id}", response_model=schemas.ProductResponse)
-async def update_product(product_id: int, product: schemas.ProductCreate, db: AsyncSession = Depends(get_db)):
+async def update_product(product_id: int, product: schemas.ProductUpdate, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(models.Product).where(models.Product.id == product_id, models.Product.is_deleted == False)
     )
     db_product = result.scalar_one_or_none()
     if not db_product:
         raise HTTPException(status_code=404, detail="Product not found")
-    for key, value in product.model_dump().items():
+    for key, value in product.model_dump(exclude_unset=True).items():
         setattr(db_product, key, value)
     await db.commit()
     await db.refresh(db_product)

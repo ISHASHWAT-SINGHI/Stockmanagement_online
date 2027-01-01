@@ -81,8 +81,13 @@ const onResponseError = (error) => {
 api.interceptors.response.use(res => res, onResponseError);
 auth.interceptors.response.use(res => res, onResponseError);
 
+// Pickers and name lookups need every record; the API returns only 200 by default.
+const ALL_RECORDS = { limit: 10000 };
+
 // Products
 export const getProducts = (include_archived = false, params = {}) => api.get('/products', { params: { include_archived, ...params } });
+export const getAllProducts = () => getProducts(false, ALL_RECORDS);
+export const getProductFilters = (include_archived = false) => api.get('/products/filters', { params: { include_archived } });
 export const getProduct = (id) => api.get(`/products/${id}`);
 export const createProduct = (data) => api.post('/products', data);
 export const updateProduct = (id, data) => api.put(`/products/${id}`, data);
@@ -95,13 +100,13 @@ export const getBarcodeInfo = (bc) => api.get(`/barcodes/${bc}`);
 export const createBarcode = (d) => api.post('/barcodes', d);
 
 // Suppliers
-export const getSuppliers = () => api.get('/suppliers');
+export const getSuppliers = () => api.get('/suppliers', { params: ALL_RECORDS });
 export const getSupplier = (id) => api.get(`/suppliers/${id}`);
 export const createSupplier = (data) => api.post('/suppliers', data);
 export const updateSupplier = (id, data) => api.put(`/suppliers/${id}`, data);
 
 // Customers
-export const getCustomers = () => api.get('/customers');
+export const getCustomers = () => api.get('/customers', { params: ALL_RECORDS });
 export const getCustomer = (id) => api.get(`/customers/${id}`);
 export const createCustomer = (data) => api.post('/customers', data);
 export const updateCustomer = (id, data) => api.put(`/customers/${id}`, data);
@@ -111,7 +116,7 @@ export const getSupplierLedger = (id, historyLimit = 50) => api.get(`/suppliers/
 export const getSupplierLedgerOverview = (params = {}) => api.get('/suppliers/ledger-overview', { params });
 
 // Purchase Invoices
-export const getPurchaseInvoices = () => api.get('/purchase-invoices');
+export const getPurchaseInvoices = (params = {}) => api.get('/purchase-invoices', { params });
 export const getPurchaseInvoice = (id) => api.get(`/purchase-invoices/${id}`);
 export const createPurchaseInvoice = (data, config = {}) => api.post('/purchase-invoices', data, config);
 
@@ -120,7 +125,7 @@ export const getStockBatchesForProduct = (productId) =>
     api.get(`/stock-batches/product/${productId}`);
 
 // Sales
-export const getSales = () => api.get('/sales');
+export const getSales = (params = {}) => api.get('/sales', { params });
 export const getSale = (id) => api.get(`/sales/${id}`);
 export const createSale = (data) => api.post('/sales', data);
 export const updateSale = (id, data) => api.put(`/sales/${id}`, data);
@@ -161,6 +166,10 @@ export const updateStockReturn = (id, data) => api.put(`/stock-returns/${id}`, d
 // Supplier Payments
 export const getSupplierPayments = () => api.get('/supplier-payments');
 export const createSupplierPayment = (data) => api.post('/supplier-payments', data);
+
+// Reports
+export const getDashboardSummary = () => api.get('/reports/summary');
+export const getSalesByDay = (endDate, days = 7) => api.get('/reports/sales-by-day', { params: { end_date: endDate, days } });
 
 // Business Settings
 export const getBusinessSettings = () => api.get('/settings/business');

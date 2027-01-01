@@ -1,10 +1,12 @@
 import asyncio
 import os
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DisconnectionError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy.pool import NullPool
@@ -18,6 +20,13 @@ for env_file in ENV_FILES:
 
 DB_CONNECT_RETRIES = int(os.getenv("DB_CONNECT_RETRIES", "3"))
 DB_CONNECT_RETRY_DELAY_SECONDS = float(os.getenv("DB_CONNECT_RETRY_DELAY_SECONDS", "2"))
+
+# The database is a long network round trip away, so connections are kept open and reused.
+# Supabase's session pooler allows 15 clients on small plans; stay well below that.
+DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "5"))
+DB_MAX_OVERFLOW = int(os.getenv("DB_MAX_OVERFLOW", "5"))
+DB_IDLE_CHECK_SECONDS = float(os.getenv("DB_IDLE_CHECK_SECONDS", "30"))
+TRANSACTION_POOLER_PORT = 6543
 
 
 def normalize_database_url(database_url: str) -> str:
@@ -35,7 +44,7 @@ def normalize_database_url(database_url: str) -> str:
         database_url = "postgresql+asyncpg://" + parts[1]
 
     parsed = make_url(database_url)
-    if parsed.drivername == "postgresql+asyncpg" and parsed.port == 6543:
+    if parsed.drivername == "postgresql+asyncpg" and parsed.port == TRANSACTION_POOLER_PORT:
         query = dict(parsed.query)
         query.setdefault("prepared_statement_cache_size", "0")
         database_url = parsed.set(query=query).render_as_string(hide_password=False)
@@ -67,7 +76,9 @@ def derive_supabase_direct_url(database_url: str) -> str | None:
 
 def get_candidate_database_urls() -> list[str]:
     primary_url = normalize_database_url(os.getenv("DATABASE_URL", ""))
-    candidates = []
+    # The configured URL goes first: the derived direct host is IPv6-only on most
+    # Supabase plans, and waiting for it to fail made every startup slow.
+    candidates = [primary_url]
 
     fallback_url = os.getenv("DATABASE_FALLBACK_URL")
     if fallback_url:
@@ -76,8 +87,6 @@ def get_candidate_database_urls() -> list[str]:
     derived_direct_url = derive_supabase_direct_url(primary_url)
     if derived_direct_url:
         candidates.append(normalize_database_url(derived_direct_url))
-
-    candidates.append(primary_url)
 
     deduped_candidates = []
     for candidate in candidates:
@@ -96,15 +105,15 @@ def get_engine_args(database_url: str) -> dict:
         }
         engine_args = {
             "connect_args": connect_args,
-            "pool_pre_ping": True,
-            "pool_recycle": 180,
+            "pool_recycle": 1800,
         }
 
         if parsed.drivername == "postgresql+asyncpg":
             connect_args["ssl"] = "require"
             connect_args["statement_cache_size"] = 0
 
-        if (parsed.host or "").endswith(".pooler.supabase.com"):
+        # Only the transaction pooler is unsafe to hold connections on.
+        if (parsed.host or "").endswith(".pooler.supabase.com") and parsed.port == TRANSACTION_POOLER_PORT:
             engine_args.update(
                 {
                     "poolclass": NullPool,
@@ -113,8 +122,8 @@ def get_engine_args(database_url: str) -> dict:
         else:
             engine_args.update(
                 {
-                    "pool_size": 5,
-                    "max_overflow": 10,
+                    "pool_size": DB_POOL_SIZE,
+                    "max_overflow": DB_MAX_OVERFLOW,
                     "pool_timeout": 15,
                 }
             )
@@ -123,9 +132,40 @@ def get_engine_args(database_url: str) -> dict:
     raise RuntimeError("This application is configured for online PostgreSQL only.")
 
 
+def check_idle_connections(async_engine) -> None:
+    """Ping a pooled connection only if it has been idle for a while.
+
+    pool_pre_ping does this on every request, which costs several round trips each time.
+    """
+    sync_engine = async_engine.sync_engine
+
+    @event.listens_for(sync_engine, "checkin")
+    def remember_checkin(_dbapi_connection, connection_record):
+        connection_record.info["idle_since"] = time.monotonic()
+
+    @event.listens_for(sync_engine, "checkout")
+    def ping_if_idle(dbapi_connection, connection_record, _connection_proxy):
+        # The driver notices when the server hangs up, so this needs no round trip.
+        if dbapi_connection.driver_connection.is_closed():
+            raise DisconnectionError()
+        idle_since = connection_record.info.get("idle_since")
+        if idle_since is None or time.monotonic() - idle_since < DB_IDLE_CHECK_SECONDS:
+            return
+        try:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("SELECT 1")
+            cursor.close()
+            dbapi_connection.rollback()
+        except Exception as exc:
+            # Tells the pool to drop this connection and retry with a fresh one.
+            raise DisconnectionError() from exc
+
+
 def build_engine(database_url: str):
     database_url = normalize_database_url(database_url)
-    return create_async_engine(database_url, **get_engine_args(database_url))
+    async_engine = create_async_engine(database_url, **get_engine_args(database_url))
+    check_idle_connections(async_engine)
+    return async_engine
 
 
 DATABASE_URL = normalize_database_url(os.getenv("DATABASE_URL", ""))

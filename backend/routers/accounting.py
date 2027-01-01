@@ -453,7 +453,7 @@ async def create_sales_return(
         return_financials = compute_sales_return_financials(
             total_return_amount=total_return_amount,
             current_outstanding_amount=bill.outstanding_amount,
-            settlement_type=db_return.settlement_type,
+            settlement_type=settlement_type,
         )
 
         db_return.total_amount = return_financials["total_amount"]

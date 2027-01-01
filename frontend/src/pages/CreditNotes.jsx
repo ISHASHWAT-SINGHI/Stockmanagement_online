@@ -2,11 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { getStockReturns, getSuppliers } from '../api';
 import { useToast } from '../hooks/useToast';
+import { formatCurrency } from '../utils/format';
 import ModuleTabs from '../components/ModuleTabs';
-
-function formatCurrency(value) {
-    return `₹${Number(value || 0).toFixed(2)}`;
-}
 
 function getApiErrorMessage(error, fallback) {
     const message = error?.response?.data?.detail || error?.message || fallback;
@@ -68,18 +65,10 @@ export default function CreditNotes() {
     );
 
     return (
-        <div style={{ display: 'grid', gap: '1rem' }}>
-            <div>
-                <div className="page-header">
-                    <div>
-                        <h2 style={{ fontSize: '1.15rem', marginBottom: '0.2rem' }}>Supplier Credit Notes</h2>
-                        <p style={{ color: 'var(--text-muted)' }}>Credit notes received from suppliers against stock returned to supplier/company.</p>
-                    </div>
-                </div>
-                <ModuleTabs tabs={returnTabs} />
-            </div>
+        <div className="page-stack">
+            <ModuleTabs tabs={returnTabs} />
 
-            <div className="surface" style={{ overflow: 'hidden' }}>
+            <div className="surface surface--clip">
                 {loading ? (
                     <div style={{ padding: '1.2rem' }}>
                         {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 42, marginBottom: 8 }} />)}
@@ -91,7 +80,7 @@ export default function CreditNotes() {
                         <span style={{ color: 'var(--text-muted)' }}>Accepted supplier returns with credit amounts will appear here.</span>
                     </div>
                 ) : (
-                    <table className="data-table">
+                    <div className="table-wrap"><table className="data-table">
                         <thead>
                             <tr>
                                 <th>Supplier</th>
@@ -106,17 +95,17 @@ export default function CreditNotes() {
                         <tbody>
                             {supplierCreditNotes.map(note => (
                                 <tr key={note.id}>
-                                    <td>{suppliersById[note.supplier_id]?.company_name || `Supplier #${note.supplier_id}`}</td>
-                                    <td style={{ fontWeight: 600 }}>{note.return_number || `STR-${note.id}`}</td>
-                                    <td>{note.credit_note_number || `Linked to ${note.return_number || `STR-${note.id}`}`}</td>
-                                    <td>{new Date(note.return_date).toLocaleDateString('en-IN')}</td>
-                                    <td><span className="badge badge-muted">{note.status || 'Pending'}</span></td>
-                                    <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(note.credit_amount)}</td>
-                                    <td>{note.notes || note.reason || '—'}</td>
+                                    <td className="cell-title" data-label="Supplier">{suppliersById[note.supplier_id]?.company_name || `Supplier #${note.supplier_id}`}</td>
+                                    <td data-label="Linked Stock Return" style={{ fontWeight: 600 }}>{note.return_number || `STR-${note.id}`}</td>
+                                    <td data-label="Credit Note Number">{note.credit_note_number || `Linked to ${note.return_number || `STR-${note.id}`}`}</td>
+                                    <td data-label="Credit Note Date">{new Date(note.return_date).toLocaleDateString('en-IN')}</td>
+                                    <td data-label="Status"><span className="badge badge-muted">{note.status || 'Pending'}</span></td>
+                                    <td className="cell-key" data-label="Amount" style={{ textAlign: 'right', fontWeight: 600 }}>{formatCurrency(note.credit_amount)}</td>
+                                    <td data-label="Notes">{note.notes || note.reason || '—'}</td>
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                    </table></div>
                 )}
             </div>
         </div>

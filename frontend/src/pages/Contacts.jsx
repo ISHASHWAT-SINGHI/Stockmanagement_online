@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Plus, Users, Building2, Pencil, Eye } from 'lucide-react';
+import { Plus, Users, Building2, Pencil, Eye, Search } from 'lucide-react';
 import { getCustomers, createCustomer, updateCustomer, getSuppliers, createSupplier, updateSupplier, getCustomerLedger } from '../api';
 import { useKeyboardShortcut } from '../hooks/useKeyboard';
 import { useToast } from '../hooks/useToast';
@@ -101,73 +101,70 @@ export default function Contacts() {
                     {[['customers', Users, 'Customers'], ['suppliers', Building2, 'Suppliers']].map(([key, Icon, label]) => (
                         <button key={key} onClick={() => setTab(key)} className="btn btn-sm" style={{
                             background: tab === key ? 'var(--accent)' : 'transparent',
-                            color: tab === key ? '#fff' : 'var(--text-muted)',
+                            color: tab === key ? 'var(--on-brand)' : 'var(--text-muted)',
                         }}>
                             <Icon size={14} /> {label}
                         </button>
                     ))}
+                </div>
+                <div className="search-field">
+                    <Search size={16} />
+                    <input type="search" aria-label="Search contacts" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder={isCustomers ? 'Search by name or phone' : 'Search by company'} />
                 </div>
                 <button className="btn btn-primary" onClick={openAdd}>
                     <Plus size={15} /> {isCustomers ? 'New Customer' : 'New Supplier'} <kbd className="kbd">Alt+N</kbd>
                 </button>
             </div>
 
-            <div className="surface" style={{ padding: '1rem' }}>
-                <div className="form-group" style={{ maxWidth: 360 }}>
-                    <label className="form-label">Search Contacts</label>
-                    <input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search customers or suppliers" />
-                </div>
-            </div>
-
-            <div className="surface" style={{ overflow: 'hidden' }}>
+            <div className="surface surface--clip">
                 {loading ? (
                     <div style={{ padding: '1.5rem' }}>{[...Array(5)].map((_, i) => <div key={i} className="skeleton" style={{ height: 40, marginBottom: 6 }} />)}</div>
                 ) : isCustomers ? (
                     fCustomers.length === 0 ? (
                         <div className="empty-state"><Users size={36} /><span>No customers yet</span></div>
                     ) : (
-                        <table className="data-table">
+                        <div className="table-wrap"><table className="data-table">
                             <thead><tr><th>#</th><th>Name</th><th>Phone</th><th>GST No.</th><th>Address</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
                             <tbody>
                                 {fCustomers.map((c, i) => (
                                     <tr key={c.id}>
-                                        <td style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>{i + 1}</td>
-                                        <td style={{ fontWeight: 500 }}>{c.name}</td>
-                                        <td style={{ color: 'var(--text-secondary)' }}>{c.phone || '—'}</td>
-                                        <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{c.gst_number || '—'}</td>
-                                        <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.address || '—'}</td>
-                                        <td style={{ textAlign: 'right' }}>
+                                        <td className="cell-index" style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>{i + 1}</td>
+                                        <td className="cell-title" data-label="Name" style={{ fontWeight: 500 }}>{c.name}</td>
+                                        <td data-label="Phone" style={{ color: 'var(--text-secondary)' }}>{c.phone || '—'}</td>
+                                        <td data-label="GST No." style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{c.gst_number || '—'}</td>
+                                        <td data-label="Address" style={{ color: 'var(--text-muted)', fontSize: '0.8rem', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.address || '—'}</td>
+                                        <td className="cell-actions" data-label="Actions" style={{ textAlign: 'right' }}>
                                             <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'flex-end' }}>
-                                                <button className="btn-icon" onClick={() => openLedger(c.id)} title="View Ledger"><Eye size={14} /></button>
-                                                <button className="btn-icon" onClick={() => openEdit(c)} title="Edit"><Pencil size={14} /></button>
+                                                <button className="btn-icon action-info" onClick={() => openLedger(c.id)} data-tip="View Ledger" aria-label="View Ledger"><Eye size={14} /></button>
+                                                <button className="btn-icon action-brand" onClick={() => openEdit(c)} data-tip="Edit" aria-label="Edit"><Pencil size={14} /></button>
                                             </div>
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
-                        </table>
+                        </table></div>
                     )
                 ) : (
                     fSuppliers.length === 0 ? (
                         <div className="empty-state"><Building2 size={36} /><span>No suppliers yet</span></div>
                     ) : (
-                        <table className="data-table">
+                        <div className="table-wrap"><table className="data-table">
                             <thead><tr><th>#</th><th>Company</th><th>Phone</th><th>Email</th><th>GST No.</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
                             <tbody>
                                 {fSuppliers.map((s, i) => (
                                     <tr key={s.id}>
-                                        <td style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>{i + 1}</td>
-                                        <td style={{ fontWeight: 500 }}>{s.company_name}</td>
-                                        <td style={{ color: 'var(--text-secondary)' }}>{s.phone || '—'}</td>
-                                        <td style={{ color: 'var(--text-secondary)' }}>{s.email || '—'}</td>
-                                        <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{s.gst_number || '—'}</td>
-                                        <td style={{ textAlign: 'right' }}>
-                                            <button className="btn-icon" onClick={() => openEdit(s)} title="Edit"><Pencil size={14} /></button>
+                                        <td className="cell-index" style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>{i + 1}</td>
+                                        <td className="cell-title" data-label="Company" style={{ fontWeight: 500 }}>{s.company_name}</td>
+                                        <td data-label="Phone" style={{ color: 'var(--text-secondary)' }}>{s.phone || '—'}</td>
+                                        <td data-label="Email" style={{ color: 'var(--text-secondary)' }}>{s.email || '—'}</td>
+                                        <td data-label="GST No." style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{s.gst_number || '—'}</td>
+                                        <td className="cell-actions" data-label="Actions" style={{ textAlign: 'right' }}>
+                                            <button className="btn-icon action-brand" onClick={() => openEdit(s)} data-tip="Edit" aria-label="Edit"><Pencil size={14} /></button>
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
-                        </table>
+                        </table></div>
                     )
                 )}
             </div>
@@ -183,7 +180,7 @@ export default function Contacts() {
                         </>
                     }
                 >
-                    <div style={{ display: 'grid', gap: '0.9rem' }}>
+                    <div className="page-stack">
                         {isCustomers ? (
                             <>
                                 <div className="form-group"><label className="form-label">Name *</label><input value={form.name || ''} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Customer name" onKeyDown={e => e.key === 'Enter' && save()} /></div>
@@ -206,7 +203,7 @@ export default function Contacts() {
 
             {ledgerModal && ledger && (
                 <Modal title="Customer Ledger" onClose={() => setLedgerModal(false)}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                    <div className="stat-grid stat-grid--pair">
                         {[
                             ['Total Credit', ledger.total_credit, 'var(--info)'],
                             ['Total Paid', ledger.total_paid, 'var(--success)'],

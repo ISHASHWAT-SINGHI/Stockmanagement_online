@@ -81,11 +81,24 @@ class ProductBase(BaseModel):
     product_name: str
     packing_type: str = "Unit"
     units_per_pack: int = 1
+    category: Optional[str] = None
+    tax_rate: Optional[float] = None
+    min_stock_level: Optional[int] = None
 
 class ProductCreate(ProductBase):
     # Stock is deliberately not accepted here: it only changes through purchases, sales,
     # returns and adjustments so batches and the stock ledger stay consistent.
     pass
+
+class ProductUpdate(BaseModel):
+    """Editable details only. Stock changes go through purchases, sales, returns and adjustments."""
+    brand_name: Optional[str] = None
+    product_name: str
+    packing_type: str = "Unit"
+    units_per_pack: int = 1
+    category: Optional[str] = None
+    tax_rate: Optional[float] = None
+    min_stock_level: Optional[int] = None
 
 class ProductResponse(ProductBase):
     id: int
@@ -94,6 +107,12 @@ class ProductResponse(ProductBase):
     is_archived: bool
     class Config:
         from_attributes = True
+
+
+class ProductFilterOptionsResponse(BaseModel):
+    brands: List[str] = []
+    categories: List[str] = []
+    gst_rates: List[float] = []
 
 
 class ProductBulkUnarchiveRequest(BaseModel):

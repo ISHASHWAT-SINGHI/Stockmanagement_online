@@ -4,9 +4,10 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from html import escape
 from pathlib import Path
-from typing import Iterable, List
+from typing import Iterable, List, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import exists, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
@@ -383,7 +384,10 @@ def write_bill_snapshot(
     return file_path
 
 
-async def load_bill_for_edit(db: AsyncSession, bill_id: int) -> models.SalesBill | None:
+async def load_bill_for_edit(db: AsyncSession, bill_id: int, *, refresh: bool = False) -> models.SalesBill | None:
+    """Set refresh after changing a loaded bill; otherwise its old item list is returned."""
+    if refresh:
+        await db.flush()
     result = await db.execute(
         select(models.SalesBill)
         .options(
@@ -396,19 +400,51 @@ async def load_bill_for_edit(db: AsyncSession, bill_id: int) -> models.SalesBill
             selectinload(models.SalesBill.payment_transactions),
         )
         .where(models.SalesBill.id == bill_id, models.SalesBill.is_deleted == False)
+        .execution_options(populate_existing=refresh)
     )
     return result.scalar_one_or_none()
 
 
 @router.get("/sales", response_model=List[schemas.SalesBillResponse])
-async def get_sales(skip: int = 0, limit: int = 100, db: AsyncSession = Depends(get_db)):
+async def get_sales(
+    skip: int = 0,
+    limit: int = 100,
+    search: str | None = None,
+    payment: Literal["paid", "unpaid"] | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    conditions = [models.SalesBill.is_deleted == False]
+    if search and search.strip():
+        term = search.strip()
+        conditions.append(
+            or_(
+                models.SalesBill.bill_number.icontains(term, autoescape=True),
+                models.SalesBill.customer.has(
+                    or_(
+                        models.Customer.name.icontains(term, autoescape=True),
+                        models.Customer.phone.icontains(term, autoescape=True),
+                    )
+                ),
+            )
+        )
+    if payment == "paid":
+        conditions.append(models.SalesBill.outstanding_amount <= 0)
+    elif payment == "unpaid":
+        conditions.append(models.SalesBill.outstanding_amount > 0)
+    if date_from:
+        conditions.append(models.SalesBill.bill_date >= datetime.combine(date_from, time.min))
+    if date_to:
+        conditions.append(models.SalesBill.bill_date <= datetime.combine(date_to, time.max))
+
     result = await db.execute(
         select(models.SalesBill)
         .options(
             selectinload(models.SalesBill.sales_items),
             selectinload(models.SalesBill.customer),
         )
-        .where(models.SalesBill.is_deleted == False)
+        .where(*conditions)
         .order_by(models.SalesBill.bill_date.desc(), models.SalesBill.id.desc())
         .offset(skip)
         .limit(limit)
@@ -491,6 +527,19 @@ async def update_sale(
     if any(not payment.is_initial_payment for payment in (db_bill.payment_transactions or [])):
         raise HTTPException(status_code=400, detail="Bills with recorded follow-up payments cannot be edited.")
 
+    linked_records = await db.execute(
+        select(
+            exists().where(models.SalesReturn.bill_id == bill_id),
+            exists().where(models.CreditNote.bill_id == bill_id, models.CreditNote.status != "Cancelled"),
+        )
+    )
+    has_return, has_credit_note = linked_records.one()
+    if has_return or has_credit_note:
+        raise HTTPException(
+            status_code=400,
+            detail=f"This bill has a {'sales return' if has_return else 'credit note'} against it, so it can no longer be edited.",
+        )
+
     if bill.customer_id:
         customer_result = await db.execute(
             select(models.Customer).where(
@@ -546,7 +595,7 @@ async def update_sale(
             await sync_customer_ledger(db, db_bill.customer_id)
 
         settings = await get_business_settings(db)
-        detailed_bill = await load_bill_for_edit(db, db_bill.id)
+        detailed_bill = await load_bill_for_edit(db, db_bill.id, refresh=True)
         snapshot_path = write_bill_snapshot(settings, detailed_bill, detailed_bill.customer)
 
         await db.commit()
@@ -614,7 +663,12 @@ async def create_payment(payment: schemas.PaymentTransactionCreate, db: AsyncSes
         customer_id = payment.customer_id
 
     payment_mode = normalize_payment_mode(payment.payment_mode) or "Cash"
-    payment_state = compute_followup_payment_state(bill.grand_total, bill.paid_amount, payment.amount)
+    # Returns and credit notes lower the outstanding amount without changing the grand
+    # total, so what can still be paid is based on the outstanding amount.
+    payable_total = bill.grand_total
+    if bill.outstanding_amount is not None:
+        payable_total = clamp_money(bill.paid_amount) + clamp_money(bill.outstanding_amount)
+    payment_state = compute_followup_payment_state(payable_total, bill.paid_amount, payment.amount)
 
     try:
         db_payment = models.PaymentTransaction(

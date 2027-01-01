@@ -27,14 +27,21 @@ src/
 ├── layouts/MainLayout.jsx  Sidebar + Navbar + <Outlet/> + keyboard hint bar + toasts
 ├── components/
 │   ├── Sidebar.jsx       Main navigation, collapsible, Alt+1..7 shortcuts
-│   ├── Navbar.jsx        Page title (from the path) + live date/time
+│   ├── Navbar.jsx        Page title (from the path) + live date/time, theme switch, log out
 │   ├── ModuleTabs.jsx    Tab strip shared by related pages
 │   ├── Modal.jsx         Dialog: Esc to close, autofocus on the first field
 │   ├── Toast.jsx         Renders toasts from useToast
-│   └── KbdHint.jsx       Bottom bar of shortcut hints
+│   ├── KbdHint.jsx       Bottom bar of shortcut hints
+│   ├── MobileNav.jsx     Bottom navigation on phones (items shared with Sidebar in navItems.js)
+│   ├── HistoryFilters.jsx  Search and filter bar for bill and purchase history
+│   └── SalesChart.jsx    Sales per day on the dashboard
 ├── hooks/
 │   ├── useKeyboard.js    useKeyboardShortcut(key, cb, {alt, ctrl, shift, allowInInput})
-│   └── useToast.jsx      ToastProvider / useToast() → addToast(message, type, ms)
+│   ├── useToast.jsx      ToastProvider / useToast() → addToast(message, type, ms)
+│   ├── usePagedList.js   Loads a filtered list 100 rows at a time
+│   ├── useHistoryFilters.js  Filter state → query parameters
+│   ├── useDebouncedValue.js, useTheme.js, useLogout.js
+├── utils/format.js       Money and date formatting
 └── pages/                One file per screen (below)
 ```
 
@@ -46,13 +53,13 @@ All routes except `/login` and `/change-password` are wrapped in `ProtectedRoute
 |---|---|---|---|
 | `/login` | `Login.jsx` | — | Login form. Stores the JWT. Goes to `/change-password` if the user must change it. |
 | `/change-password` | `ChangePassword.jsx` | — | Change the password (old/new/confirm). |
-| `/` | `Dashboard.jsx` | Dashboard (Alt+1) | Stat cards, recent sales, low-stock list (`current_stock ≤ 5`). |
+| `/` | `Dashboard.jsx` | Dashboard (Alt+1) | Today's sales and collection, amounts due, 7-day sales chart, recent bills, low stock. |
 | `/products` | `Products.jsx` | Products (Alt+2) | Product list with filters and sort, add/edit modal, stock adjustment modal (per batch), archive, archived view with bulk unarchive. |
 | `/sales` | `Sales.jsx` | Sales (Alt+3) | **New Bill** tab: billing grid with product and customer autocomplete, payment entry, save/edit. |
-| `/sales/history` | `Sales.jsx` | Sales | **Bill History** tab: bill list, detail modal, follow-up payment, print, edit. |
+| `/sales/history` | `Sales.jsx` | Sales | **Bill History** tab: bill list with search and filters, detail modal, follow-up payment, print, edit. |
 | `/sales-returns` | `SalesReturns.jsx` | Sales | **Sales Returns** tab: pick a bill, enter return quantities per line, choose settlement. |
 | `/purchases` | `Purchases.jsx` | Purchases (Alt+4) | **New Invoice** tab: supplier autocomplete, item grid, price incl./excl. tax toggle. |
-| `/purchases/history` | `Purchases.jsx` | Purchases | **Purchase History** tab: invoice list and detail. |
+| `/purchases/history` | `Purchases.jsx` | Purchases | **Purchase History** tab: invoice list with search and date filter, detail. |
 | `/contacts` | `Contacts.jsx` | Contacts (Alt+5) | Customers / Suppliers tabs, add/edit, customer ledger popup. Suppliers require a GST number. |
 | `/daily-ledger` | `DailyLedger.jsx` | Accounting (Alt+6) | Pick a date → daily totals + accounting summary. |
 | `/customer-ledger` | `CustomerLedger.jsx` | Accounting | Receivables overview + per-customer history. |
@@ -82,7 +89,7 @@ Several paths share one component, which switches view on `location.pathname`. W
 | Alt+N | Sales, Purchases (works inside inputs) | Add an item row and focus it |
 | Alt+N | Products, Contacts | Open the "add" modal |
 | Alt+N | Dashboard | Go to New Bill |
-| Alt+Enter | Sales | Save the bill |
+| Alt+Enter | Sales, Purchases | Save the bill or invoice |
 | Tab on the last editable field of the last row | Sales (discount %), Purchases (GST %) | Add a new row automatically |
 | ↑ / ↓, Enter or Tab, Esc | Product/customer/supplier autocomplete | Move, pick, dismiss |
 | Esc | Any modal | Close |
@@ -132,7 +139,8 @@ The exact figure is shown alongside the rounded total. A new bill defaults to pa
 
 ## Styling
 
-- `index.css` (about 1,600 lines) defines the design tokens on `:root` (`--canvas`, `--surface-1..4`, `--brand`, `--ledger`, `--text-*`, `--line*`, motion tokens) and reusable classes (`surface`, `btn`, `badge`, `modal-*`, `module-tabs__*`, `kbd`, `toast*`, `empty-state`, …). The theme is dark only.
+- `index.css` defines the design tokens on `:root` (`--canvas`, `--surface-1..4`, `--brand`, `--ledger`, `--text-*`, `--line*`, motion tokens) and reusable classes (`surface`, `btn`, `badge`, `modal-*`, `module-tabs__*`, `kbd`, `toast*`, `empty-state`, …). Light is the default theme and `data-theme="dark"` on `<html>` switches to dark; both define the same tokens.
+- Layout breakpoints, at the end of the file: phones up to 760px (tables become cards), tablets up to 1023px, computers from 1024px, sticky table headings from 1280px.
 - Components use these classes plus a lot of inline `style={{…}}` objects. Tailwind 4 is installed through `@tailwindcss/vite` but is hardly used.
 - Fonts: Inter and JetBrains Mono from Google Fonts.
 

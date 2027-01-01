@@ -1,11 +1,18 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Plus, Trash2, Truck, Save, ClipboardList, Eye } from 'lucide-react';
-import { getProducts, getSuppliers, getPurchaseInvoices, createPurchaseInvoice, getPurchaseInvoice } from '../api';
+import { getAllProducts, getSuppliers, getPurchaseInvoices, createPurchaseInvoice, getPurchaseInvoice } from '../api';
 import { useKeyboardShortcut } from '../hooks/useKeyboard';
 import { useToast } from '../hooks/useToast';
 import Modal from '../components/Modal';
 import ModuleTabs from '../components/ModuleTabs';
+import HistoryFilters from '../components/HistoryFilters';
+import { useHistoryFilters } from '../hooks/useHistoryFilters';
+import { usePagedList } from '../hooks/usePagedList';
+import { formatCurrency, toInputDate } from '../utils/format';
+
+// Typing replaces the old number instead of adding digits to it.
+const selectOnFocus = (event) => event.target.select();
 
 function emptyItem() {
     return { product_id: '', product_name: '', quantity: 1, unit_price: 0, gst_percent: 12, line_total: 0 };
@@ -100,7 +107,6 @@ export default function Purchases() {
     const location = useLocation();
     const [products, setProducts] = useState([]);
     const [suppliers, setSuppliers] = useState([]);
-    const [invoices, setInvoices] = useState([]);
     const [view, setView] = useState('new');
     const [supplierId, setSupplierId] = useState('');
     const [supplierSearch, setSupplierSearch] = useState('');
@@ -108,7 +114,7 @@ export default function Purchases() {
     const [supplierSuggestIndex, setSupplierSuggestIndex] = useState(-1);
     
     const [invoiceNo, setInvoiceNo] = useState('');
-    const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().slice(0, 10));
+    const [invoiceDate, setInvoiceDate] = useState(toInputDate());
     const [items, setItems] = useState([emptyItem()]);
     const [saving, setSaving] = useState(false);
     const [priceIncludesTax, setPriceIncludesTax] = useState(false); // Bill-level tax toggle
@@ -126,11 +132,17 @@ export default function Purchases() {
     const purchaseRequestKeyRef = useRef('');
     const purchaseDraftFingerprintRef = useRef('');
 
+    const history = useHistoryFilters();
+    const showHistoryError = useCallback((error) => addToast(getApiErrorMessage(error, 'Failed to load purchase history'), 'error'), [addToast]);
+    const { rows: invoices, loading: invoicesLoading, hasMore: hasMoreInvoices, loadMore: loadMoreInvoices } = usePagedList(getPurchaseInvoices, history.query, {
+        enabled: location.pathname === '/purchases/history',
+        onError: showHistoryError,
+    });
+
     const load = useCallback(async () => {
-        const [productsResult, suppliersResult, invoicesResult] = await Promise.allSettled([
-            getProducts(),
+        const [productsResult, suppliersResult] = await Promise.allSettled([
+            getAllProducts(),
             getSuppliers(),
-            getPurchaseInvoices(),
         ]);
 
         if (productsResult.status === 'fulfilled') {
@@ -145,11 +157,6 @@ export default function Purchases() {
             addToast(getApiErrorMessage(suppliersResult.reason, 'Failed to load suppliers'), 'error');
         }
 
-        if (invoicesResult.status === 'fulfilled') {
-            setInvoices([...invoicesResult.value.data].reverse());
-        } else {
-            addToast(getApiErrorMessage(invoicesResult.reason, 'Failed to load purchase history'), 'error');
-        }
     }, [addToast]);
 
     useEffect(() => { load(); }, [load]);
@@ -361,7 +368,7 @@ export default function Purchases() {
             });
             addToast('Purchase invoice saved!', 'success');
             setItems([emptyItem()]); setSupplierId(''); setSupplierSearch('');
-            setInvoiceNo(''); setInvoiceDate(new Date().toISOString().slice(0, 10));
+            setInvoiceNo(''); setInvoiceDate(toInputDate());
             purchaseRequestKeyRef.current = '';
             purchaseDraftFingerprintRef.current = '';
             load();
@@ -373,33 +380,64 @@ export default function Purchases() {
         }
     };
 
+    // Alt+Enter saves. Captured early so Enter in a field doesn't also add a row or pick a product.
+    useEffect(() => {
+        const handleShortcut = (event) => {
+            if (!event.altKey || event.key !== 'Enter' || view !== 'new') return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) saveInvoice();
+        };
+        window.addEventListener('keydown', handleShortcut, true);
+        return () => window.removeEventListener('keydown', handleShortcut, true);
+    });
+
+    const supplierNames = new Map(suppliers.map(supplier => [supplier.id, supplier.company_name]));
+    const getSupplierName = (id) => supplierNames.get(id) || `Supplier #${id}`;
+
     return (
         <div>
             <ModuleTabs tabs={purchaseTabs} />
 
             {view === 'history' ? (
-                <div className="surface" style={{ overflow: 'hidden' }}>
-                    {invoices.length === 0 ? (
-                        <div className="empty-state"><Truck size={36} /><span>No invoices yet</span></div>
+                <>
+                <HistoryFilters history={history} searchLabel="Search by invoice number or supplier" />
+                <div className="surface surface--clip">
+                    {invoicesLoading && invoices.length === 0 ? (
+                        <div style={{ padding: '1.2rem' }}>
+                            {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
+                        </div>
+                    ) : invoices.length === 0 ? (
+                        <div className="empty-state"><Truck size={36} /><span>{history.isFiltered ? 'No invoices match these filters' : 'No invoices yet'}</span></div>
                     ) : (
-                        <table className="data-table">
-                            <thead><tr><th>Invoice No.</th><th>Date</th><th>Supplier ID</th><th style={{ textAlign: 'right' }}>Total</th><th style={{ textAlign: 'right' }}>Details</th></tr></thead>
+                        <>
+                        <div className="table-wrap"><table className="data-table">
+                            <thead><tr><th>Invoice No.</th><th>Date</th><th>Supplier</th><th style={{ textAlign: 'right' }}>Total</th><th style={{ textAlign: 'right' }}>Details</th></tr></thead>
                             <tbody>
                                 {invoices.map(inv => (
                                     <tr key={inv.id} style={{ cursor: 'pointer' }} onClick={() => openDetails(inv.id)}>
-                                        <td style={{ fontWeight: 600 }}>{inv.invoice_number || `#${inv.id}`}</td>
-                                        <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{new Date(inv.invoice_date).toLocaleDateString('en-IN')}</td>
-                                        <td style={{ color: 'var(--text-secondary)' }}>{inv.supplier_id}</td>
-                                        <td style={{ textAlign: 'right', fontWeight: 600, color: 'var(--accent)' }}>₹{inv.total_amount?.toFixed(2)}</td>
-                                        <td style={{ textAlign: 'right' }}>
-                                            <button className="btn-icon" title="View Details"><Eye size={14} /></button>
+                                        <td className="cell-title" data-label="Invoice No." style={{ fontWeight: 600 }}>{inv.invoice_number || `#${inv.id}`}</td>
+                                        <td data-label="Date" style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{new Date(inv.invoice_date).toLocaleDateString('en-IN')}</td>
+                                        <td data-label="Supplier" style={{ color: 'var(--text-secondary)' }}>{getSupplierName(inv.supplier_id)}</td>
+                                        <td className="cell-key" data-label="Total" style={{ textAlign: 'right', fontWeight: 600, color: 'var(--accent)' }}>{formatCurrency(inv.total_amount)}</td>
+                                        <td className="cell-hide" data-label="Details" style={{ textAlign: 'right' }}>
+                                            <button className="btn-icon action-info" data-tip="View Details" aria-label="View Details"><Eye size={14} /></button>
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
-                        </table>
+                        </table></div>
+                        {hasMoreInvoices && (
+                            <div style={{ padding: '0.85rem', textAlign: 'center' }}>
+                                <button className="btn btn-ghost btn-sm" onClick={() => loadMoreInvoices()} disabled={invoicesLoading}>
+                                    {invoicesLoading ? 'Loading...' : 'Load more'}
+                                </button>
+                            </div>
+                        )}
+                        </>
                     )}
                 </div>
+                </>
             ) : (
                 <div className="entry-layout purchase-entry-layout">
                     <div className="entry-main">
@@ -513,7 +551,7 @@ export default function Purchases() {
                                                 <span className="line-item-cell-label">Qty</span>
                                                 <input
                                                     ref={el => itemRefs.current[i] = el}
-                                                    type="number"
+                                                    type="number" inputMode="decimal" onFocus={selectOnFocus}
                                                     min={1}
                                                     value={it.quantity}
                                                     onChange={e => updateItem(i, 'quantity', +e.target.value)}
@@ -523,7 +561,7 @@ export default function Purchases() {
                                             </div>
                                             <div className="line-item-cell">
                                                 <span className="line-item-cell-label">Unit Price</span>
-                                                <input type="number" min={0} step={0.01} value={it.unit_price} onChange={e => updateItem(i, 'unit_price', +e.target.value)} style={{ fontSize: '0.82rem' }} />
+                                                <input type="number" inputMode="decimal" onFocus={selectOnFocus} min={0} step={0.01} value={it.unit_price} onChange={e => updateItem(i, 'unit_price', +e.target.value)} style={{ fontSize: '0.82rem' }} />
                                             </div>
                                             <div className="line-item-cell">
                                                 <span className="line-item-cell-label">GST</span>
@@ -549,6 +587,9 @@ export default function Purchases() {
                                     );
                                 })}
                             </div>
+                            <button type="button" className="btn btn-ghost add-item-mobile" onClick={() => addRow(true)}>
+                                <Plus size={16} /> Add another item
+                            </button>
                         </div>
                     </div>
 
@@ -559,9 +600,9 @@ export default function Purchases() {
                                 <div className="summary-row"><span>Mapped Items</span><span>{items.filter(it => it.product_id).length}</span></div>
                                 <div className="summary-row"><span>Total Qty</span><span>{totalQuantity}</span></div>
                                 <div className="summary-row"><span>Price Type</span><span>{priceIncludesTax ? 'Inclusive' : 'Exclusive'}</span></div>
-                                <div className="summary-row summary-row--total">
+                                <div className="summary-row summary-row--total summary-total">
                                     <span>Grand Total</span>
-                                    <span style={{ color: 'var(--accent)' }}>{`₹${totalAmount.toFixed(2)}`}</span>
+                                    <strong>{formatCurrency(totalAmount)}</strong>
                                 </div>
                             </div>
                             <div className="summary-actions">
@@ -572,15 +613,25 @@ export default function Purchases() {
                         </div>
 
                     </div>
+
+                    <div className="mobile-save-bar">
+                        <div>
+                            <span>Grand Total</span>
+                            <strong>{`₹${totalAmount.toFixed(2)}`}</strong>
+                        </div>
+                        <button type="button" className="btn btn-primary" onClick={saveInvoice} disabled={saving}>
+                            <Save size={17} /> {saving ? 'Saving...' : 'Save Invoice'}
+                        </button>
+                    </div>
                 </div>
             )}
             {selectedInvoice && (
                 <Modal title={`Invoice Details: ${selectedInvoice.invoice_number}`} onClose={() => setSelectedInvoice(null)} footer={<button className="btn btn-ghost" onClick={() => setSelectedInvoice(null)}>Close</button>}>
                     <div style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
                         <div><strong>Date:</strong> {new Date(selectedInvoice.invoice_date).toLocaleDateString('en-IN')}</div>
-                        <div><strong>Supplier ID:</strong> {selectedInvoice.supplier_id}</div>
+                        <div><strong>Supplier:</strong> {getSupplierName(selectedInvoice.supplier_id)}</div>
                     </div>
-                    <table className="data-table">
+                    <div className="table-wrap"><table className="data-table">
                         <thead>
                             <tr>
                                 <th>Product Name</th>
@@ -593,15 +644,15 @@ export default function Purchases() {
                         <tbody>
                             {selectedInvoice.purchase_items?.map(it => (
                                 <tr key={it.id}>
-                                    <td>{getPurchaseItemDisplayName(it)}</td>
-                                    <td>{it.quantity}</td>
-                                    <td>₹{it.unit_price.toFixed(2)}</td>
-                                    <td>{it.gst_percent}%</td>
-                                    <td style={{ textAlign: 'right', fontWeight: 600 }}>₹{it.line_total.toFixed(2)}</td>
+                                    <td className="cell-title" data-label="Product Name">{getPurchaseItemDisplayName(it)}</td>
+                                    <td data-label="Qty">{it.quantity}</td>
+                                    <td data-label="Unit Price">₹{it.unit_price.toFixed(2)}</td>
+                                    <td data-label="GST%">{it.gst_percent}%</td>
+                                    <td className="cell-key" data-label="Total" style={{ textAlign: 'right', fontWeight: 600 }}>₹{it.line_total.toFixed(2)}</td>
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                    </table></div>
                     <div style={{ marginTop: '1rem', textAlign: 'right', fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                         Total Qty: {selectedInvoice.total_quantity ?? selectedInvoice.purchase_items?.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)}
                     </div>

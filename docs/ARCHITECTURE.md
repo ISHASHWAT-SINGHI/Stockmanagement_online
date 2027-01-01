@@ -62,7 +62,7 @@ The frontend generates its own `X-Request-ID` for every call and shows `(Ref: <i
 - `normalize_database_url()` rewrites `postgres://` / `postgresql://` to `postgresql+asyncpg://`. On port **6543** (Supabase transaction pooler) it also adds `prepared_statement_cache_size=0`.
 - `get_engine_args()`:
   - Always: `ssl="require"`, `statement_cache_size=0`, 15 s connect timeout, 30 s command timeout, `pool_pre_ping`, `pool_recycle=180`, `application_name=stockpro-api`.
-  - `*.pooler.supabase.com` hosts use `NullPool` (no app-side pooling on top of the pooler). Other hosts get `pool_size=5`, `max_overflow=10`.
+  - Connections are reused through an app-side pool, including on the Supabase session pooler (5432), so requests do not reconnect each time. The transaction pooler (6543) still uses `NullPool`.
   - Non-PostgreSQL URLs raise at import time. The app is PostgreSQL-only.
 - At startup, `verify_database_connection()` tries candidate URLs in this order, `DB_CONNECT_RETRIES` times each:
   1. `DATABASE_FALLBACK_URL` (if set)

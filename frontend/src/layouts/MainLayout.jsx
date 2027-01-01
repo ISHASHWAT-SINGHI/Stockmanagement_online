@@ -1,11 +1,11 @@
 import { Outlet } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Sidebar from '../components/Sidebar';
-import Toast from '../components/Toast';
+import MobileNav from '../components/MobileNav';
 import KbdHint from '../components/KbdHint';
 
 const globalHints = [
-    { key: 'Alt+0-9', label: 'Navigate' },
+    { key: 'Alt+1-7', label: 'Navigate' },
     { key: 'Alt+N', label: 'New' },
     { key: 'Esc', label: 'Close' },
     { key: 'Enter', label: 'Confirm' },
@@ -13,30 +13,19 @@ const globalHints = [
 
 export default function MainLayout() {
     return (
-        <div className="app-shell" style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
-            {/* Main row: Sidebar + content */}
-            <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+        <div className="app-shell">
+            <div className="app-shell__row">
                 <Sidebar />
-
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
+                <div className="app-shell__content">
                     <Navbar />
-
-                    <main style={{
-                        flex: 1,
-                        overflowY: 'auto',
-                        overflowX: 'hidden',
-                        padding: '1rem 1.25rem 1.25rem',
-                        background: 'var(--canvas)',
-                    }} className="scrollbar">
+                    <main className="app-main scrollbar">
                         <Outlet />
                     </main>
                 </div>
             </div>
 
-            {/* Full-width keyboard hint bar — sits below everything, never overlaps */}
             <KbdHint hints={globalHints} />
-
-            <Toast />
+            <MobileNav />
         </div>
     );
 }

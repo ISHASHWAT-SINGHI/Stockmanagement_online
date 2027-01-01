@@ -175,7 +175,9 @@ Run from `backend/`: `alembic upgrade head`. The chain is linear:
 | 6 | `a3d4b2c1e5f6` | 2026-05-03 | Bill sequences, FY numbering, revisions, batch allocations, name snapshots, with **backfill** of existing bills and snapshots |
 | 7 | `f4b9c7d2a1e0` | 2026-05-03 | `purchase_invoices.client_request_id` |
 | 8 | `9b7f6c4d2e10` | 2026-05-10 | Accounting workflow: sales returns, credit notes, supplier stock returns and payments, supplier ledger, non-sellable stock columns, `is_initial_payment`, ledger columns |
-| 9 | `91b5d1548229` | 2026-11-03 | **head** (on `dev`). `sales_returns.refund_mode` (nullable, additive). Must be applied before deploying code from `dev`. |
+| 9 | `91b5d1548229` | 2026-11-03 | `sales_returns.refund_mode` (nullable, additive). Must be applied before deploying code from `dev`. |
+| 10 | `c8e5a1f27b34` | 2027-01-01 | Indexes on foreign keys and dates used by lists and ledgers. Built on `9b7f6c4d2e10`, in parallel with 9. |
+| 11 | `e2b7c4d91a60` | 2027-01-01 | **head**. Joins 9 and 10; no schema change. |
 
 Creating a new migration:
 

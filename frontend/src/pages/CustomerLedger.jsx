@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
-import { BookUser, ReceiptText } from 'lucide-react';
+import { useEffect, useMemo, useState, useRef } from 'react';
+import { BookUser, ReceiptText, Search } from 'lucide-react';
 import { getAccountingSummary, getCustomerLedger, getCustomerLedgerOverview } from '../api';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useToast } from '../hooks/useToast';
+import { formatCurrency } from '../utils/format';
 import ModuleTabs from '../components/ModuleTabs';
-
-function formatCurrency(value) {
-    return `Rs ${Number(value || 0).toFixed(2)}`;
-}
 
 function getApiErrorMessage(error, fallback) {
     const message = error?.response?.data?.detail || error?.message || fallback;
@@ -22,8 +20,10 @@ const accountingTabs = [
 ];
 
 export default function CustomerLedger() {
+    const detailRef = useRef(null);
     const { addToast } = useToast();
     const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim());
     const [loading, setLoading] = useState(true);
     const [detailLoading, setDetailLoading] = useState(false);
     const [rows, setRows] = useState([]);
@@ -37,7 +37,7 @@ export default function CustomerLedger() {
             setLoading(true);
             try {
                 const [overviewResponse, summaryResponse] = await Promise.all([
-                    getCustomerLedgerOverview({ search: searchQuery || undefined, limit: 200 }),
+                    getCustomerLedgerOverview({ search: search || undefined, limit: 1000 }),
                     getAccountingSummary(),
                 ]);
                 if (!active) return;
@@ -57,7 +57,7 @@ export default function CustomerLedger() {
         return () => {
             active = false;
         };
-    }, [addToast, searchQuery]);
+    }, [addToast, search]);
 
     useEffect(() => {
         if (!selectedCustomerId) {
@@ -87,25 +87,17 @@ export default function CustomerLedger() {
         [rows, selectedCustomerId],
     );
 
+    const selectCustomer = (id) => {
+        setSelectedCustomerId(id);
+        // On small screens the details sit below the list, so move to them.
+        if (window.matchMedia('(max-width: 1023px)').matches) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
     return (
-        <div style={{ display: 'grid', gap: '1rem' }}>
-            <div>
-                <div className="page-header">
-                    <div>
-                        <h2 style={{ fontSize: '1.15rem', marginBottom: '0.2rem' }}>Customer Ledger</h2>
-                    </div>
-                </div>
-                <ModuleTabs tabs={accountingTabs} />
-            </div>
+        <div className="page-stack">
+            <ModuleTabs tabs={accountingTabs} />
 
-            <div className="surface" style={{ padding: '1rem' }}>
-                <div className="form-group" style={{ maxWidth: 360 }}>
-                    <label className="form-label">Search Customers</label>
-                    <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search by name, phone, or GST" />
-                </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+            <div className="stat-grid">
                 {[
                     ['Customer Receivable', summary.total_customer_receivable, 'var(--danger)'],
                     ['Supplier Payable', summary.total_supplier_payable, 'var(--warning)'],
@@ -118,16 +110,21 @@ export default function CustomerLedger() {
                 ))}
             </div>
 
-            <div className="entry-layout" style={{ gridTemplateColumns: 'minmax(0, 1.3fr) minmax(320px, 0.95fr)' }}>
-                <div className="surface" style={{ overflow: 'hidden' }}>
-                    {loading ? (
+            <div className="search-field">
+                <Search size={16} />
+                <input type="search" aria-label="Search customers" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search customers by name, phone, or GST" />
+            </div>
+
+            <div className="split-layout split-layout--wide-left">
+                <div className="surface ledger-list">
+                    {loading && rows.length === 0 ? (
                         <div style={{ padding: '1.2rem' }}>
                             {[...Array(6)].map((_, index) => <div key={index} className="skeleton" style={{ height: 40, marginBottom: 8 }} />)}
                         </div>
                     ) : rows.length === 0 ? (
                         <div className="empty-state"><BookUser size={34} /><span>No customers found</span></div>
                     ) : (
-                        <table className="data-table">
+                        <div className="table-wrap"><table className="data-table">
                             <thead>
                                 <tr>
                                     <th>Customer</th>
@@ -142,26 +139,26 @@ export default function CustomerLedger() {
                                 {rows.map((customer) => {
                                     const isSelected = selectedCustomerId === customer.customer_id;
                                     return (
-                                        <tr key={customer.customer_id} onClick={() => setSelectedCustomerId(customer.customer_id)} style={{ cursor: 'pointer' }}>
-                                            <td style={{ fontWeight: isSelected ? 700 : 500, color: isSelected ? 'var(--brand)' : undefined }}>{customer.customer_name}</td>
-                                            <td>{customer.phone || '—'}</td>
-                                            <td style={{ textAlign: 'right' }}>{formatCurrency(customer.total_billed || customer.total_credit || 0)}</td>
-                                            <td style={{ textAlign: 'right', color: 'var(--success)' }}>{formatCurrency(customer.total_paid || 0)}</td>
-                                            <td style={{ textAlign: 'right', color: 'var(--warning)' }}>{formatCurrency(customer.total_credit_notes || 0)}</td>
-                                            <td style={{ textAlign: 'right', color: (customer.outstanding_balance || 0) > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>{formatCurrency(customer.outstanding_balance || 0)}</td>
+                                        <tr key={customer.customer_id} className={isSelected ? 'is-selected' : undefined} onClick={() => selectCustomer(customer.customer_id)} style={{ cursor: 'pointer' }}>
+                                            <td className="cell-title" data-label="Customer" style={{ fontWeight: isSelected ? 700 : 500, color: isSelected ? 'var(--brand)' : undefined }}>{customer.customer_name}</td>
+                                            <td data-label="Phone">{customer.phone || '—'}</td>
+                                            <td data-label="Billed" style={{ textAlign: 'right' }}>{formatCurrency(customer.total_billed || customer.total_credit || 0)}</td>
+                                            <td data-label="Paid" style={{ textAlign: 'right', color: 'var(--success)' }}>{formatCurrency(customer.total_paid || 0)}</td>
+                                            <td data-label="Credit Notes" style={{ textAlign: 'right', color: 'var(--warning)' }}>{formatCurrency(customer.total_credit_notes || 0)}</td>
+                                            <td className="cell-key" data-label="Outstanding" style={{ textAlign: 'right', color: (customer.outstanding_balance || 0) > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>{formatCurrency(customer.outstanding_balance || 0)}</td>
                                         </tr>
                                     );
                                 })}
                             </tbody>
-                        </table>
+                        </table></div>
                     )}
                 </div>
 
-                <div style={{ display: 'grid', gap: '1rem' }}>
+                <div className="ledger-detail" ref={detailRef}>
                     <div className="surface" style={{ padding: '1rem' }}>
                         <p style={{ fontWeight: 700, marginBottom: '0.25rem' }}>{selectedCustomer?.customer_name || 'Customer Ledger'}</p>
                         <p style={{ color: 'var(--text-muted)', marginBottom: '1rem' }}>{selectedCustomer?.phone || 'No phone number recorded'}</p>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem' }}>
+                        <div className="stat-grid stat-grid--pair">
                             {[
                                 ['Total Billed', selectedCustomer?.total_billed || selectedCustomer?.total_credit || 0, 'var(--info)'],
                                 ['Total Paid', selectedCustomer?.total_paid || 0, 'var(--success)'],
@@ -186,7 +183,7 @@ export default function CustomerLedger() {
                             <div className="empty-state" style={{ minHeight: 180 }}><ReceiptText size={30} /><span>No bills for this customer</span></div>
                         ) : (
                             <div style={{ maxHeight: 220, overflowY: 'auto' }} className="scrollbar">
-                                <table className="data-table">
+                                <div className="table-wrap"><table className="data-table">
                                     <thead>
                                         <tr>
                                             <th>Bill</th>
@@ -197,13 +194,13 @@ export default function CustomerLedger() {
                                     <tbody>
                                         {selectedLedger.bills.map((bill) => (
                                             <tr key={bill.id}>
-                                                <td>{bill.bill_number}</td>
-                                                <td style={{ textAlign: 'right' }}>{formatCurrency(bill.grand_total)}</td>
-                                                <td style={{ textAlign: 'right', color: bill.outstanding_amount > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>{formatCurrency(bill.outstanding_amount)}</td>
+                                                <td className="cell-title" data-label="Bill">{bill.bill_number}</td>
+                                                <td data-label="Total" style={{ textAlign: 'right' }}>{formatCurrency(bill.grand_total)}</td>
+                                                <td className="cell-key" data-label="Due" style={{ textAlign: 'right', color: bill.outstanding_amount > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>{formatCurrency(bill.outstanding_amount)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
-                                </table>
+                                </table></div>
                             </div>
                         )}
                     </div>
@@ -218,7 +215,7 @@ export default function CustomerLedger() {
                             <div className="empty-state" style={{ minHeight: 160 }}><ReceiptText size={30} /><span>No recorded payments yet</span></div>
                         ) : (
                             <div style={{ maxHeight: 220, overflowY: 'auto' }} className="scrollbar">
-                                <table className="data-table">
+                                <div className="table-wrap"><table className="data-table">
                                     <thead>
                                         <tr>
                                             <th>Date</th>
@@ -229,13 +226,13 @@ export default function CustomerLedger() {
                                     <tbody>
                                         {selectedLedger.payments.map((payment) => (
                                             <tr key={payment.id}>
-                                                <td>{new Date(payment.payment_date).toLocaleDateString('en-IN')}</td>
-                                                <td>{payment.payment_mode}</td>
-                                                <td style={{ textAlign: 'right', color: 'var(--success)' }}>{formatCurrency(payment.amount)}</td>
+                                                <td data-label="Date">{new Date(payment.payment_date).toLocaleDateString('en-IN')}</td>
+                                                <td className="cell-title" data-label="Mode">{payment.payment_mode}</td>
+                                                <td className="cell-key" data-label="Amount" style={{ textAlign: 'right', color: 'var(--success)' }}>{formatCurrency(payment.amount)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
-                                </table>
+                                </table></div>
                             </div>
                         )}
                     </div>
